@@ -6,3 +6,6 @@ assets-src/
 .env
 *.pem
 deploy/state.json
+
+# Mixamo-derived: usable in the game, not redistributable as a file in a public repo
+public/assets/model/soldier.glb
