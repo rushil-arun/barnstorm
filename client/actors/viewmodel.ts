@@ -4,7 +4,8 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import type { Assets, Environment, ViewState } from '../api.ts';
 import { type WeaponId, heldPose } from '../../shared/combat.ts';
 import { clamp } from '../../shared/math.ts';
-import { type PropKind, propDef } from '../../shared/props.ts';
+import type { PropKind } from '../../shared/props.ts';
+import { propGrip } from './grips.ts';
 import { type Grip, Rig, SIDES, type Side, grip, lerpGrip } from './rig.ts';
 import { type Weapon, weapon } from './weapons.ts';
 
@@ -38,9 +39,9 @@ const HIP: Record<WeaponId, Pose> = {
   shotgun: { p: [0.17, -0.155, -0.42], r: [0.065, 0.12, -0.05] },
   pistol: { p: [0.125, -0.14, -0.43], r: [0.05, 0.1, -0.03] },
   hatchet: { p: [0.2, -0.2, -0.45], r: [0.12, 0.75, 0.22] },
-  grenade: { p: [0.19, -0.2, -0.43], r: [-0.15, 0.1, -0.1] },
+  grenade: { p: [0.2, -0.15, -0.5], r: [-0.2, 0.5, -0.14] },
 };
-const ADS_Z: Record<WeaponId, number> = { rifle: -0.4, shotgun: -0.36, pistol: -0.44, hatchet: -0.45, grenade: -0.43 };
+const ADS_Z: Record<WeaponId, number> = { rifle: -0.4, shotgun: -0.22, pistol: -0.38, hatchet: -0.45, grenade: -0.43 };
 const KICK: Record<WeaponId, { z: number; pitch: number; roll: number }> = {
   rifle: { z: 2.1, pitch: 3.6, roll: 1 },
   shotgun: { z: 3.6, pitch: 8, roll: 1.6 },
@@ -103,7 +104,8 @@ export class ViewModel {
       this.gun.add(w.root);
     }
     this.cur = this.guns.get('rifle')!;
-    this.root.add(this.gun);
+    this.root.add(this.gun, this.handle, ...SIDES.map(s => this.sleeves[s]));
+    for (const s of SIDES) this.sleeves[s].castShadow = this.sleeves[s].receiveShadow = true;
     this.buildArms(A);
     env.viewScene.add(this.root);
   }
@@ -122,8 +124,17 @@ export class ViewModel {
     skin.geometry = onlyBones(skin, n => /(Left|Right)(Arm|ForeArm|Hand)/.test(n) && !/Shoulder/.test(n));
     skin.frustumCulled = false;
     skin.castShadow = skin.receiveShadow = true;
+    skin.material = (skin.material as THREE.MeshStandardMaterial).clone();
+    (skin.material as THREE.MeshStandardMaterial).color.set('#a89c84');
+    (skin.material as THREE.MeshStandardMaterial).roughness = 0.92;
+    (skin.material as THREE.MeshStandardMaterial).metalness = 0;
     this.rig = new Rig(skin);
     this.rig.poseBind();
+    for (const s of SIDES) {
+      // slimmer cuffs, so they never hide the weapon
+      this.rig.bones[`${s}ForeArm`].scale.setScalar(0.84);
+      this.rig.bones[`${s}Hand`].scale.setScalar(1.02);
+    }
     body.rotation.set(0, 0, 0);
     this.armsRoot = body;
     this.root.add(body);
@@ -142,6 +153,15 @@ export class ViewModel {
     this.root.add(this.boot);
   }
   private bootRig: Rig | null = null;
+  private handle = trolley();
+  private hang = new Spring(150, 21);
+  private sleeves: Record<Side, THREE.Mesh> = { Left: sleeveMesh(), Right: sleeveMesh() };
+  /** Draw everything once at no visible size, so the first swap, kick or zip never waits for a shader. */
+  warm(on: boolean) {
+    for (const w of this.guns.values()) w.root.visible = on || w === this.cur;
+    this.boot.visible = this.handle.visible = on;
+    this.root.scale.setScalar(on ? 1e-5 : 1);
+  }
 
   fire(w: WeaponId) {
     const k = KICK[w];
@@ -191,7 +211,9 @@ export class ViewModel {
     const w = this.cur,
       ads = ease(s.ads),
       free = 1 - 0.86 * ads,
-      busy = !!s.held || s.zip || s.climbing;
+      busy = !!s.held || s.climbing;
+    this.hang.to = s.zip ? 1 : 0;
+    const hang = clamp(this.hang.step(dt), 0, 1);
     if (s.held) this.lastHeld = s.held;
     this.carry.to = busy ? 1 : 0;
     const carry = clamp(this.carry.step(dt), 0, 1);
@@ -206,7 +228,7 @@ export class ViewModel {
     this.lastVelY = s.velY;
     this.bounce.to = s.grounded ? 0 : clamp(-s.velY * 0.004, -0.02, 0.03);
     const bounce = this.bounce.step(dt);
-    this.sprint.to = s.sprint && !busy && s.reload <= 0 && this.fired > 0.35 && s.ads < 0.1 ? 1 : 0;
+    this.sprint.to = s.sprint && !busy && !s.zip && s.reload <= 0 && this.fired > 0.35 && s.ads < 0.1 ? 1 : 0;
     const sprint = clamp(this.sprint.step(dt), 0, 1.1);
     const moving = s.grounded ? clamp(s.speed / 5, 0, 1.5) : 0;
     this.bobAmp += (moving - this.bobAmp) * Math.min(1, dt * 9);
@@ -245,6 +267,11 @@ export class ViewModel {
     py -= down * 0.3 + carry * 0.42;
     ex -= down * 0.75 + carry * 0.5;
     ez += down * 0.35;
+    px += hang * 0.05;
+    py -= hang * 0.07;
+    ex -= hang * 0.42;
+    ey += hang * 0.12;
+    ez -= hang * 0.3;
     const right = { g: w.right },
       left: { g: Grip | null } = { g: w.id === 'hatchet' || w.id === 'grenade' ? null : w.left };
     // ---- reload
@@ -257,7 +284,8 @@ export class ViewModel {
       ez -= tilt * (0.5 - 0.62 * bolt);
       ex += tilt * (0.3 - 0.2 * bolt);
       px -= tilt * 0.05;
-      py += tilt * (w.id === 'rifle' ? 0.075 : 0.07);
+      py += tilt * (w.id === 'rifle' ? 0.13 : 0.07);
+      pz -= tilt * (w.id === 'rifle' ? 0.12 : 0);
     } else {
       ex += tilt * 0.26;
       py += tilt * 0.015;
@@ -300,6 +328,17 @@ export class ViewModel {
         L = left.g ? this.gripWorld(left.g, this.gun.matrixWorld) : this.gripWorld(idle, this.root.matrixWorld);
       let rg = R,
         lg = L;
+      this.handle.visible = hang > 0.02;
+      if (hang > 0.02) {
+        const swing = Math.sin(this.time * 2.1) * 0.006;
+        this.handle.position.set(-0.1 + swing + sx * 0.2, 0.1 + (1 - hang) * 0.25 + by, -0.4);
+        const h = this.handle.position;
+        lg = lerpGrip(
+          L,
+          this.gripWorld(grip([h.x, h.y - 0.078, h.z + 0.036], [0, 1, -0.12], [0, 0, -1], 0.95), this.root.matrixWorld),
+          hang,
+        );
+      }
       if (carry > 0.01) {
         const c = this.carryGrips(s);
         rg = lerpGrip(R, this.gripWorld(c.Right, this.root.matrixWorld), carry);
@@ -309,13 +348,8 @@ export class ViewModel {
     }
     this.animateKick();
   }
-  /** Hands on the sides of whatever is being carried, on the zip trolley, or on ladder rungs. */
+  /** Hands on whatever is being carried, or on ladder rungs. */
   private carryGrips(s: ViewState): Record<Side, Grip> {
-    if (s.zip)
-      return {
-        Left: grip([-0.1, 0.2, -0.2], [0.1, 1, -0.25], [0, 0.2, -1], 0.9),
-        Right: grip([0.1, 0.2, -0.2], [-0.1, 1, -0.25], [0, 0.2, -1], 0.9),
-      };
     if (s.climbing) {
       const step = Math.sin(this.time * 7) * clamp(Math.abs(s.velY) / 3, 0, 1);
       return {
@@ -324,8 +358,6 @@ export class ViewModel {
       };
     }
     const kind = s.held ?? this.lastHeld ?? 'crate',
-      d = propDef(kind),
-      long = kind === 'ladder' || kind === 'plank',
       cam = this.env.camera;
     // Prop pose relative to the camera, in the world camera's space.
     v1.setFromMatrixColumn(cam.matrixWorld, 2);
@@ -338,30 +370,11 @@ export class ViewModel {
     const k = 1 / this.fovRatio(),
       out = {} as Record<Side, Grip>;
     for (const side of SIDES) {
-      const sg = side === 'Left' ? -1 : 1;
-      let p: THREE.Vector3, f: THREE.Vector3, n: THREE.Vector3;
-      if (long) {
-        // carried across the body: overhand and underhand on the rail
-        p = new THREE.Vector3(d.h[0] * (kind === 'ladder' ? 0.72 : 0.2), -sg * 0.27, 0.075);
-        f = new THREE.Vector3(-0.35, sg * 0.15, -1);
-        n = new THREE.Vector3(-1, 0, 0.1);
-      } else {
-        const wide = Math.min(d.h[0], 0.42);
-        p = new THREE.Vector3(sg * (wide + 0.035), -d.h[1] * 0.25, Math.min(d.h[2] * 0.35, 0.16) + 0.1);
-        f = new THREE.Vector3(-sg * 0.06, -0.12, -1);
-        n = new THREE.Vector3(-sg, 0.1, 0);
-      }
-      p.applyMatrix4(m4);
-      p.x *= k;
-      p.y *= k;
-      if (this.thrown < 0.3) p.z -= window01(this.thrown / 0.3, 0, 1, 0.45) * 0.3;
-      out[side] = {
-        p,
-        f: f.transformDirection(m4),
-        n: n.transformDirection(m4),
-        curl: long ? 0.75 : 0.22,
-        index: long ? 0.75 : 0.18,
-      };
+      const g = this.gripWorld(propGrip(kind, side), m4);
+      g.p.x *= k;
+      g.p.y *= k;
+      if (this.thrown < 0.3) g.p.z -= window01(this.thrown / 0.3, 0, 1, 0.45) * 0.3;
+      out[side] = g;
     }
     return out;
   }
@@ -390,6 +403,20 @@ export class ViewModel {
       arm.updateWorldMatrix(false, true);
       const pole = v2.set(s === 'Left' ? -0.55 : 0.6, -1, 0.15).transformDirection(this.root.matrixWorld);
       rig.hand(s, g[s], IDENTITY, pole);
+      // The rest of the arm, running out of the picture behind the camera.
+      const away = v1
+        .copy(SHOULDER[s])
+        .add(v2.set(s === 'Left' ? -0.12 : 0.12, -0.5, 0.35))
+        .applyMatrix4(this.root.matrixWorld)
+        .sub(at);
+      const elbow = v2.setFromMatrixPosition(rig.bones[`${s}ForeArm`].matrixWorld),
+        m = this.sleeves[s],
+        from = at.clone().lerp(elbow, 0.45);
+      away.add(at).sub(from);
+      m.position.copy(this.root.worldToLocal(from));
+      m.quaternion.setFromUnitVectors(Y, away.clone().normalize());
+      m.quaternion.premultiply(q1.copy(this.root.quaternion).invert());
+      m.scale.set(0.058, away.length(), 0.058);
     }
   }
   private animateParts(w: Weapon, t: number, left: { g: Grip | null }, right: { g: Grip }) {
@@ -452,7 +479,41 @@ export class ViewModel {
     b.ik('RightUpLeg', 'RightLeg', 'RightFoot', foot, v2.set(0, 1, -0.3).transformDirection(this.root.matrixWorld));
   }
 }
-const IDENTITY = new THREE.Matrix4(),
+/** Unit-long tapered arm along +y with a rounded start. */
+function sleeveMesh() {
+  const pts = [0, 0.5, 0.8, 0.95, 1].map((r, i) => new THREE.Vector2(r, i * 0.02));
+  pts.push(new THREE.Vector2(1.15, 0.45), new THREE.Vector2(1.35, 1));
+  return new THREE.Mesh(
+    new THREE.LatheGeometry(pts, 20),
+    new THREE.MeshStandardMaterial({ color: '#34382c', roughness: 0.95, side: THREE.DoubleSide }),
+  );
+}
+/** Zip handle: a rubber grip hung from two steel links. */
+function trolley() {
+  const g = new THREE.Group(),
+    rubber = new THREE.MeshStandardMaterial({ color: '#161616', roughness: 0.8 }),
+    metal = new THREE.MeshStandardMaterial({ color: '#8d9196', roughness: 0.35, metalness: 1 }),
+    bar = new THREE.Mesh(new THREE.CapsuleGeometry(0.0125, 0.13, 6, 16), rubber);
+  bar.rotation.z = Math.PI / 2;
+  g.add(bar);
+  for (const s of [-1, 1]) {
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.008, 20), metal);
+    cap.rotation.z = Math.PI / 2;
+    cap.position.x = s * 0.066;
+    const link = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.34, 10), metal);
+    link.position.set(s * 0.036, 0.168, 0);
+    link.rotation.z = s * 0.19;
+    g.add(cap, link);
+  }
+  g.traverse(o => {
+    o.castShadow = o.receiveShadow = true;
+    o.frustumCulled = false;
+  });
+  g.visible = false;
+  return g;
+}
+const Y = new THREE.Vector3(0, 1, 0),
+  IDENTITY = new THREE.Matrix4(),
   X = new THREE.Vector3(1, 0, 0);
 /** Copy of a skinned geometry that keeps only triangles owned by matching bones. */
 export function onlyBones(skin: THREE.SkinnedMesh, keep: (bone: string) => boolean) {

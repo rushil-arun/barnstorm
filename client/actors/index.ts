@@ -1,6 +1,7 @@
 /** Everything that moves: loose props, other players, the first-person view, particles. */
 import * as THREE from 'three';
 import type { Actors, CreateActors } from '../api.ts';
+import { SLOTS } from '../../shared/combat.ts';
 import type { V3 } from '../../shared/math.ts';
 import { type PropKind, propDef } from '../../shared/props.ts';
 import { World } from '../../shared/world.ts';
@@ -114,6 +115,33 @@ export const createActors: CreateActors = (env, assets, map): Actors => {
     const rate = p.fuse < 1.5 ? 9 : p.fuse < 3 ? 4.5 : 2;
     L.mat.emissiveIntensity = (p.fuse * rate) % 1 > 0.5 ? 7 : 1.6;
   };
+  // Draw one of everything during the first frames, too small to see: no shader compiles or texture uploads mid-fight.
+  const warm = new THREE.Group();
+  let warmFrames = 4;
+  {
+    const quad = new THREE.PlaneGeometry(1, 1),
+      led = assets.prop('bomb');
+    warm.add(led, new THREE.Mesh(quad, rim));
+    const lit = led.getObjectByName('led') as THREE.Mesh | undefined;
+    if (lit) {
+      const m = (lit.material as THREE.MeshStandardMaterial).clone();
+      m.emissiveMap = assets.tex('weathered_planks').map;
+      warm.add(new THREE.Mesh(lit.geometry, m));
+    }
+    warm.add(assets.prop('grenade'));
+    for (const friend of [true, false])
+      try {
+        const s = new Soldier(assets, friend, 'warm');
+        for (const w of SLOTS) s.equip(w);
+        for (const g of s.guns.values()) g.root.visible = true;
+        warm.add(s.root);
+      } catch {
+        break; // the character file is optional in a fresh public checkout
+      }
+    warm.traverse(o => (o.frustumCulled = false));
+    warm.scale.setScalar(1e-5);
+    env.scene.add(warm);
+  }
   const act: Actors = {
     syncProps(list) {
       for (const id of [...props.keys()]) drop(id);
@@ -215,6 +243,11 @@ export const createActors: CreateActors = (env, assets, map): Actors => {
     explosion: (at, r) => fx.explosion(vec(at), r),
     dust: (at, power) => fx.dust(vec(at), power),
     update(dt, camera) {
+      if (warmFrames > 0) {
+        warmFrames--;
+        view.warm(warmFrames > 0);
+        if (!warmFrames) warm.removeFromParent();
+      }
       for (const c of corpses) c.s.tickDead(dt);
       for (const p of props.values()) tickFuse(p, dt);
       rimT += dt;

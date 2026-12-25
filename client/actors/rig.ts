@@ -28,6 +28,7 @@ export const lerpGrip = (a: Grip, b: Grip, t: number): Grip => ({
 const FINGERS = ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky'];
 const CURL = [1.0, 1.35, 0.85],
   THUMB = [0.45, 0.75, 0.7];
+const TRIGGER = [0.3, 1.9, 1.3]; // straight along the frame, then across the trigger
 const v = () => new THREE.Vector3(),
   q = () => new THREE.Quaternion();
 const a = v(),
@@ -79,6 +80,8 @@ export class Rig {
       if (!parent) continue;
       m2.copy(parent).invert().multiply(this.bind[n]).decompose(this.bindP[n], this.bindQ[n], t1);
     }
+    // The suit's gauntlets are oversized next to real weapons.
+    for (const s of SIDES) this.bones[`${s}Hand`].scale.setScalar(0.86);
     for (const s of SIDES) {
       // T-pose: the palms face the floor
       const hand = `${s}Hand`,
@@ -188,7 +191,7 @@ export class Rig {
         const n = `${s}Hand${g}${j + 1}`,
           bone = this.bones[n];
         if (!bone) continue;
-        const amount = g === 'Thumb' ? THUMB[j] * k : CURL[j] * (g === 'Index' ? index : k);
+        const amount = g === 'Thumb' ? THUMB[j] * k : g === 'Index' && index !== k ? TRIGGER[j] * index : CURL[j] * k;
         bone.quaternion.copy(this.bindQ[n]).multiply(q1.setFromAxisAngle(this.curlAxis[n], amount));
         if (this.spread[n])
           bone.quaternion.multiply(q1.setFromAxisAngle(this.spread[n], 1.25 * (1 - Math.min(1, k * 1.3))));

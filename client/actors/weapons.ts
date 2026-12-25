@@ -104,8 +104,8 @@ function rifle(A: Assets): Weapon {
     id: 'rifle',
     root,
     parts: { bolt: parts.bolt, mag, round: parts.round },
-    right: grip([0.022, -0.045, 0.43], [-0.05, 0.12, -1], [-1, 0.25, 0], 0.72, 0.3),
-    left: grip([-0.05, -0.052, 0.045], [0.78, 0.06, -0.62], [0.12, 1, 0], 0.68),
+    right: grip([0.03, -0.012, 0.425], [-0.12, -0.14, -1], [-1, 0.2, 0], 0.72, 0.6),
+    left: grip([-0.052, -0.027, 0.045], [0.78, -0.02, -0.62], [0.12, 1, 0], 0.68),
     muzzle: new THREE.Vector3(0, 0.05, -0.6),
     sight: new THREE.Vector3(0, 0.085, 0.208),
     eject: new THREE.Vector3(0.02, 0.05, 0.19),
@@ -136,8 +136,8 @@ function pistol(A: Assets): Weapon {
     id: 'pistol',
     root,
     parts: { slide: parts.slide, mag: parts.mag },
-    right: grip([0.012, 0.004, 0.085], [-0.12, -0.05, -1], [-1, 0, 0.1], 0.86, 0.3),
-    left: grip([-0.05, -0.03, 0.062], [0.42, 0.05, -0.9], [1, 0.1, 0.35], 0.8),
+    right: grip([0.022, 0.016, 0.082], [-0.14, -0.14, -1], [-1, 0, 0.1], 0.86, 0.78),
+    left: grip([-0.056, -0.02, 0.055], [0.42, -0.05, -0.9], [1, 0.1, 0.35], 0.72),
     muzzle: new THREE.Vector3(0, 0.06, -0.176),
     sight: new THREE.Vector3(0, 0.0785, -0.02),
     eject: new THREE.Vector3(0.015, 0.07, -0.03),
@@ -211,7 +211,14 @@ function shotgun(A: Assets): Weapon {
   const wood = pbr(A.tex('brown_planks_03'), { color: '#a4623a', metalness: 0, roughness: 0.62 });
   wood.normalScale.set(0.35, 0.35);
   const metal = steel({ vertexColors: true, roughness: 0.36 });
-  const grain = (g: THREE.BufferGeometry) => boxUV(g, 0.55, 0.12, 0.3, true);
+  const grain = (g0: THREE.BufferGeometry) => {
+    // Grain runs along the gun on every face, the top included.
+    const g = boxUV(g0, 0.55, 0.12, 0.3, true),
+      p = g.attributes.position;
+    for (let i = 0; i < p.count; i++)
+      g.attributes.uv.setXY(i, 0.12 + (p.getY(i) * 0.8 + p.getX(i)) * 0.55, 0.3 + p.getZ(i) * 0.55);
+    return g;
+  };
   const stock = grain(
     extrude(
       [
@@ -277,7 +284,7 @@ function shotgun(A: Assets): Weapon {
       0.006,
       false,
     ),
-    '#59554c',
+    '#a0988a',
   );
   add(
     iron,
@@ -293,7 +300,7 @@ function shotgun(A: Assets): Weapon {
       0.003,
       false,
     ),
-    '#3b3a38',
+    '#6b6862',
   ); // tang
   for (const s of [-1, 1]) {
     // hammers and triggers
@@ -301,16 +308,16 @@ function shotgun(A: Assets): Weapon {
       [
         [0.012, 0.006],
         [0.028, 0.004],
-        [0.036, 0.03],
-        [0.05, 0.046],
-        [0.03, 0.044],
-        [0.018, 0.026],
+        [0.038, 0.016],
+        [0.056, 0.024],
+        [0.036, 0.027],
+        [0.016, 0.02],
       ],
       0.008,
       0.002,
     );
     h.translate(s * 0.019, 0, 0);
-    add(iron, h, '#34332f');
+    add(iron, h, '#5c5a54');
     const t = extrude(
       [
         [0.022 + s * 0.012, -0.05],
@@ -323,7 +330,7 @@ function shotgun(A: Assets): Weapon {
       0.0015,
     );
     t.translate(s * 0.006, 0, 0);
-    add(iron, t, '#77726a');
+    add(iron, t, '#a8a296');
     const pin = new THREE.CylinderGeometry(0.005, 0.005, 0.056, 14);
     pin.rotateZ(Math.PI / 2);
     pin.translate(0, -0.036, s * 0.028 - 0.03);
@@ -345,16 +352,16 @@ function shotgun(A: Assets): Weapon {
     10,
   );
   guard.scale(2, 1, 1);
-  add(iron, guard, '#3a3936');
+  add(iron, guard, '#64625c');
   for (const s of [-1, 1]) {
-    add(barrels, tube(0.0142, -0.69, -0.035, s * 0.0148, 0.006, 0.0118), '#3c4048');
+    add(barrels, tube(0.0142, -0.69, -0.035, s * 0.0148, 0.006, 0.0118), '#6f7680');
     add(barrels, tube(0.0092, -0.6915, -0.55, s * 0.0148, 0.006, 0.0092, true), '#060606');
     add(barrels, tube(0.0096, -0.6912, -0.691, s * 0.0148, 0.006), '#020202');
     add(barrels, tube(0.0108, -0.0352, -0.0335, s * 0.0148, 0.006), '#b08a45'); // shell heads, seen when broken open
   }
   const rib = new THREE.BoxGeometry(0.009, 0.006, 0.63);
   rib.translate(0, 0.0165, -0.36);
-  add(barrels, rib, '#33363c');
+  add(barrels, rib, '#5c626b');
   const bead = new THREE.SphereGeometry(0.0032, 12, 10);
   bead.translate(0, 0.0225, -0.672);
   add(barrels, bead, '#d8a640');
@@ -371,10 +378,10 @@ function shotgun(A: Assets): Weapon {
     id: 'shotgun',
     root,
     parts: { hinge },
-    right: grip([0.024, -0.075, 0.175], [-0.08, 0.2, -1], [-1, 0.25, 0], 0.74, 0.3),
-    left: grip([-0.056, -0.094, -0.185], [0.78, 0.06, -0.62], [0.12, 1, 0], 0.62),
+    right: grip([0.032, -0.06, 0.188], [-0.12, 0.02, -1], [-1, 0.2, 0], 0.74, 0.6),
+    left: grip([-0.054, -0.072, -0.185], [0.78, -0.02, -0.62], [0.12, 1, 0], 0.62),
     muzzle: new THREE.Vector3(0, 0.006, -0.7),
-    sight: new THREE.Vector3(0, 0.0285, -0.05),
+    sight: new THREE.Vector3(0, 0.0315, -0.05),
     eject: new THREE.Vector3(0, 0.02, -0.03),
   };
 }

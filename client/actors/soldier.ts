@@ -4,9 +4,10 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import type { Assets } from '../api.ts';
 import { SLOTS, type WeaponId, heldPose } from '../../shared/combat.ts';
 import { clamp, lerpAngle, wrapAngle } from '../../shared/math.ts';
-import { type PropKind, propDef } from '../../shared/props.ts';
+import type { PropKind } from '../../shared/props.ts';
 import { type NetPlayer, PF } from '../../shared/protocol.ts';
 import { type Grip, Rig, SIDES, type Side, grip } from './rig.ts';
+import { propGrip } from './grips.ts';
 import { Ragdoll } from './ragdoll.ts';
 import { type Weapon, weapon } from './weapons.ts';
 
@@ -220,7 +221,7 @@ export class Soldier {
     this.tag.renderOrder = 20;
     this.root.add(this.tag);
   }
-  private equip(id: WeaponId) {
+  equip(id: WeaponId) {
     let w = this.guns.get(id);
     if (!w) {
       w = weapon(this.A, id);
@@ -279,10 +280,10 @@ export class Soldier {
     this.lowered += (lower - this.lowered) * damp(18, dt);
     this.slide += (sliding - this.slide) * damp(14, dt);
     this.air += ((ground || climb || zip ? 0 : 1) - this.air) * damp(12, dt);
-    this.carry += ((n.held >= 0 || zip || climb ? 1 : 0) - this.carry) * damp(16, dt);
+    this.carry += ((n.held >= 0 || climb ? 1 : 0) - this.carry) * damp(16, dt);
     this.recoil = Math.max(0, this.recoil - dt * 7);
     this.reloadT = f & PF.RELOAD ? this.reloadT + dt : 0;
-    const sprint = this.speed > 6 && !(f & (PF.ADS | PF.FIRE)) && this.recoil <= 0 ? 1 : 0;
+    const sprint = zip || (this.speed > 6 && !(f & (PF.ADS | PF.FIRE)) && this.recoil <= 0) ? 1 : 0;
     this.ready += (sprint - this.ready) * damp(9, dt);
     // ---- clip blend, with playback rate matched to the ground so feet stay planted
     const s = this.speed * (1 - this.slide),
@@ -471,23 +472,15 @@ export class Soldier {
         .set(s === 'Left' ? -0.35 : 0.75, -1, 0.1)
         .applyQuaternion(yawQ)
         .clone();
-    if (climb || zip) {
+    if (climb) {
       for (const s of SIDES) {
         const sg = s === 'Left' ? -1 : 1,
-          m = new THREE.Matrix4().compose(this.pos, yawQ, ONE);
-        let y = 2.0,
-          z = -0.02;
-        if (climb) {
-          const step = this.pos.y / 0.34 + (sg > 0 ? 0 : 0.5),
-            u = step - Math.floor(step);
-          y = 1.32 + 0.34 * (1 - u);
-          z = -0.36;
-        }
-        const g = grip([sg * (climb ? 0.17 : 0.07), y, z], [0, 1, climb ? -0.5 : 0], [0, 0, -1], 0.9);
+          step = this.pos.y / 0.34 + (sg > 0 ? 0 : 0.5),
+          y = 1.32 + 0.34 * (1 - step + Math.floor(step));
         this.rig.hand(
           s,
-          g,
-          m,
+          grip([sg * 0.17, y, -0.36], [0, 1, -0.5], [0, 0, -1], 0.9),
+          new THREE.Matrix4().compose(this.pos, yawQ, ONE),
           v2
             .set(sg * 0.8, -0.6, 0.2)
             .applyQuaternion(yawQ)
@@ -501,6 +494,15 @@ export class Soldier {
       return;
     }
     this.rig.hand('Right', w.right, this.gun.matrixWorld, pole('Right'));
+    if (zip) {
+      this.rig.hand(
+        'Left',
+        grip([-0.05, 2.02, -0.05], [0, 1, 0], [0, 0, -1], 0.95),
+        new THREE.Matrix4().compose(this.pos, yawQ, ONE),
+        v2.set(-1, 0.1, -0.3).applyQuaternion(yawQ).clone(),
+      );
+      return;
+    }
     if (id === 'hatchet' || id === 'grenade') {
       const m = new THREE.Matrix4().compose(chest, yawQ, ONE);
       this.rig.hand('Left', grip([-0.2, -0.42, -0.2], [0.25, -0.2, -1], [0.8, -0.2, 0], 0.45), m, pole('Left'));
@@ -518,21 +520,8 @@ export class Soldier {
   }
   private holdProp(n: NetPlayer, kind: PropKind, pole: (s: Side) => THREE.Vector3) {
     const h = heldPose(kind, n, n.yaw, n.pitch),
-      d = propDef(kind),
-      m = new THREE.Matrix4().compose(v1.set(...h.p), q1.set(...h.q), ONE),
-      long = kind === 'ladder' || kind === 'plank';
-    for (const s of SIDES) {
-      const sg = s === 'Left' ? -1 : 1;
-      const g = long
-        ? grip([d.h[0] * (kind === 'ladder' ? 0.75 : 0.2), -sg * 0.25, 0.08], [-0.35, 0, -1], [-1, 0, 0], 0.75)
-        : grip(
-            [sg * (Math.min(d.h[0], 0.45) + 0.03), -d.h[1] * 0.3, Math.min(d.h[2] * 0.5, 0.2) + 0.08],
-            [0, -0.1, -1],
-            [-sg, 0, 0],
-            0.22,
-          );
-      this.rig.hand(s, g, m, pole(s));
-    }
+      m = new THREE.Matrix4().compose(v1.set(...h.p), q1.set(...h.q), ONE);
+    for (const s of SIDES) this.rig.hand(s, propGrip(kind, s), m, pole(s));
   }
   die(dir: THREE.Vector3, floor: (p: THREE.Vector3) => number) {
     if (this.dead) return;

@@ -32,7 +32,7 @@ attribute vec4 aPos; attribute vec4 aCol; attribute vec4 aMisc; attribute vec3 a
 varying vec2 vUv; varying vec2 vLocal; varying vec4 vCol; varying float vHeat; varying float vRot; varying float vH;
 void main() {
   vec2 c = position.xy; vLocal = c; vCol = aCol; vHeat = aMisc.z; vRot = aMisc.x;
-  float f = aMisc.y; vUv = (vec2(mod(f, 4.0), floor(f / 4.0)) + clamp(c * 0.5 + 0.5, 0.01, 0.99)) / 4.0; vUv.y = 1.0 - vUv.y;
+  float f = aMisc.y; vUv = (vec2(mod(f, 4.0), floor(f / 4.0)) + clamp(c * 0.5 + 0.5, 0.01, 0.99)) / 4.0;
   vec4 mv; float s = aPos.w;
   if (dot(aAxis, aAxis) > 1e-10) {
     vec3 a = (viewMatrix * vec4(aPos.xyz, 1.0)).xyz, d = mat3(viewMatrix) * aAxis; vec3 mid = a - d * (0.5 - c.y * 0.5);
@@ -46,7 +46,10 @@ varying vec2 vUv; varying vec2 vLocal; varying vec4 vCol; varying float vHeat; v
 vec3 fire(float t) { return vec3(1.0, 0.30, 0.055) * t * 5.0 + vec3(1.0, 0.62, 0.22) * pow(t, 3.0) * 14.0 + vec3(0.7, 0.8, 1.0) * pow(t, 7.0) * 16.0; }
 void main() {
   vec4 t = texture2D(map, vUv); float a = t.a * vCol.a; if (a < 0.003) discard;
-  if (additive > 0.5) { gl_FragColor = vec4(vCol.rgb * t.rgb * a, 1.0); return; }
+  if (additive > 0.5) { gl_FragColor = vec4(vCol.rgb * t.rgb * a, 1.0);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+    return; }
   float k = sin(vRot), l = cos(vRot); vec2 p = mat2(l, k, -k, l) * vLocal;
   // Puffs are lit as rough spheres: sunny side, shaded side, and glow when the sun is behind them.
   vec3 n = normalize(vec3(p + (t.rg - 0.5) * 1.5, 0.75)); float d = dot(n, sunV);
@@ -54,6 +57,8 @@ void main() {
   vec3 c = vCol.rgb * lit * (0.72 + 0.4 * t.b);
   float h = clamp(vHeat * (0.35 + t.b * 1.25) - 0.18, 0.0, 1.0);
   gl_FragColor = vec4(c * (1.0 - h) + fire(h), a);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
 }`;
 
 class Sprites {
@@ -174,7 +179,7 @@ class Sprites {
     for (let i = 0; i < n; i++) {
       const p = L[i],
         t = p.age / p.life,
-        fade = (p.fadeIn > 0 ? Math.min(1, p.age / p.fadeIn) : 1) * (1 - t) * (1 + t * 0.6);
+        fade = (p.fadeIn > 0 ? Math.min(1, p.age / p.fadeIn) : 1) * (this.additive ? 1 - t : (1 - t) ** 1.7);
       pa[i * 4] = p.p.x;
       pa[i * 4 + 1] = p.p.y;
       pa[i * 4 + 2] = p.p.z;
@@ -192,7 +197,6 @@ class Sprites {
       xa[i * 3 + 2] = p.v.z * p.stretch;
     }
     this.geo.instanceCount = n;
-    this.mesh.visible = n > 0;
     for (const a of [this.pos, this.col, this.misc, this.axis]) {
       a.clearUpdateRanges();
       a.addUpdateRange(0, n * a.itemSize);
@@ -285,7 +289,7 @@ function atlas(): THREE.Texture {
           gy = h[Math.min(S - 1, y + 2) * S + x] - h[Math.max(0, y - 2) * S + x],
           glow = f === F.glow || f >= F.star;
         d[o] = glow ? 255 : clamp(128 - gx * 700, 0, 255);
-        d[o + 1] = glow ? 255 : clamp(128 + gy * 700, 0, 255);
+        d[o + 1] = glow ? 255 : clamp(128 - gy * 700, 0, 255);
         d[o + 2] = glow ? 255 : clamp(h[i] * 320 - 30, 0, 255);
         d[o + 3] = cov[i] * 255;
       }
@@ -448,20 +452,20 @@ export class Fx {
       const p = this.glow.emit();
       p.p.copy(at).addScaledVector(dir, 0.03 + i * 0.06 * s);
       p.life = 0.045;
-      p.size = (0.17 - i * 0.05) * s * (0.8 + Math.random() * 0.5);
+      p.size = (0.3 - i * 0.1) * s * (0.8 + Math.random() * 0.5);
       p.frame = F.star;
-      p.r = 9;
-      p.g = 5.2;
-      p.b = 2.1;
+      p.r = 16;
+      p.g = 8.5;
+      p.b = 3;
     }
     const q = this.glow.emit();
     q.p.copy(at);
     q.life = 0.06;
     q.size = 0.4 * s;
     q.frame = F.glow;
-    q.r = 2.6;
-    q.g = 1.25;
-    q.b = 0.4;
+    q.r = 1.3;
+    q.g = 0.6;
+    q.b = 0.18;
     for (let i = 0; i < (big ? 5 : 3); i++) {
       t1.copy(at).addScaledVector(dir, 0.05 + i * 0.09);
       t2.copy(dir)

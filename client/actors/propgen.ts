@@ -380,7 +380,7 @@ function chair(A: Assets) {
   }
   turned(V(-0.212, 0.26, 0.2), V(0.212, 0.26, 0.2), 0.012);
   turned(V(-0.196, 0.15, -0.19), V(0.196, 0.15, -0.19), 0.011);
-  const seat = new RoundedBoxGeometry(0.47, 0.034, 0.45, 4, 0.014).toNonIndexed(),
+  const seat = new RoundedBoxGeometry(0.47, 0.034, 0.45, 4, 0.014),
     p = seat.attributes.position;
   for (let i = 0; i < p.count; i++)
     if (p.getY(i) > 0) p.setY(i, p.getY(i) - 0.012 * Math.exp(-(p.getX(i) ** 2 + p.getZ(i) ** 2) / 0.02));
