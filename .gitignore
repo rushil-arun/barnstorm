@@ -1,0 +1,8 @@
+node_modules/
+dist/
+assets-src/
+.DS_Store
+*.log
+.env
+*.pem
+deploy/state.json
