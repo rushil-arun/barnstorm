@@ -10,6 +10,7 @@ soldier=public/assets/model/soldier.glb # licensed, so not in git; the game need
 tree=$(mktemp -d)
 trap 'rm -rf "$tree"' EXIT
 git archive HEAD | tar -x -C "$tree"
+git ls-tree -r -z --name-only HEAD > "$tree/.staged-files" # the repo guard reads this where there is no git
 ln -s "$repo/node_modules" "$tree/node_modules"
 cd "$tree"
 npm run --silent check
