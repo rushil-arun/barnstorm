@@ -108,7 +108,8 @@ export class Room {
     this.roster();
     conn.send(this.phaseMsg());
     if (this.phase !== 'lobby') conn.send({ t: 'sync', world: this.sim.sync() });
-    if (this.practice && this.phase === 'lobby') this.startMatch();
+    // Only the first player starts practice. Friends who join between matches wait for the host.
+    if (this.practice && this.round === 0) this.startMatch();
     else this.autoStart();
     return m;
   }

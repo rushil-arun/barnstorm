@@ -296,6 +296,16 @@ describe('lobby', () => {
     r.tick();
     expect(r.phase).toBe('lobby');
   });
+  it('practice starts for the first player, but a friend joining between matches waits for the host', () => {
+    const r = new Room('PRAC', 2, false, true);
+    join(r, 'A');
+    expect(r.phase).toBe('countdown');
+    for (let i = 0; i < 60 * 60 * 20 && (r.phase as string) !== 'lobby'; i++) r.tick();
+    expect(r.phase).toBe('lobby');
+    const friend = join(r, 'B');
+    expect(friend.m).not.toBeNull();
+    expect(r.phase).toBe('lobby');
+  }, 30_000);
   it('only the host controls bots and start, and the host role moves on', () => {
     const r = new Room('HOST', 2, false),
       a = join(r, 'A').m!,
