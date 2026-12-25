@@ -171,9 +171,9 @@ ${orig}
 
 /** The sun-free, elevation-warped sky: the photo's sun sits at 8 degrees; it is stretched so that it appears at SUN_ELEV. */
 export function processSky(hdr: THREE.DataTexture): {
-  sky: THREE.DataTexture;
   ibl: THREE.DataTexture;
   blur: THREE.DataTexture;
+  shift: number;
 } {
   const {
     width: w,
@@ -182,7 +182,6 @@ export function processSky(hdr: THREE.DataTexture): {
   } = hdr.image as { width: number; height: number; data: Float32Array | Uint16Array };
   const half = hdr.type === THREE.HalfFloatType,
     get = (i: number) => (half ? THREE.DataUtils.fromHalfFloat(data[i]) : data[i]);
-  const flip = hdr.flipY; // HDRLoader data is top row first and uploaded with flipY
   const D = Math.PI / 180,
     dE = SUN_ELEV - PHOTO_ELEV;
   const srcElev = (e: number) =>
@@ -240,6 +239,10 @@ export function processSky(hdr: THREE.DataTexture): {
     t.needsUpdate = true;
     return t;
   };
-  void flip;
-  return { sky: make(w, h, 40, 1), ibl: make(512, 256, 5, 2), blur: make(128, 64, 6, 8) };
+  return { ibl: make(512, 256, 5, 2), blur: make(128, 64, 3.2, 8), shift };
 }
+
+export const SKY_GLSL = /* glsl */ `
+const float SE = ${SUN_ELEV.toFixed(5)}, PE = ${PHOTO_ELEV.toFixed(5)};
+vec2 skyUv(vec3 d, float shift){ float e = asin(clamp(d.y,-1.0,1.0)), s = e <= 0.0 ? e : e < SE ? e*PE/SE : e - (SE-PE)*(1.0-(e-SE)/(1.5707963-SE)); return vec2(atan(d.z,d.x)*0.15915494+0.5+shift, s*0.31830989+0.5); }
+`;
