@@ -1,0 +1,53 @@
+import * as THREE from 'three';
+import { buildMap } from '../shared/map.ts';
+import { loadAssets } from './assets.ts';
+import { createEnvironment } from './env/index.ts';
+import { createActors } from './actors/index.ts';
+import { createAudio } from './audio.ts';
+import { createUI } from './ui/index.ts';
+import { Controls } from './input.ts';
+import { Net } from './net.ts';
+import { Game } from './game.ts';
+import type { Mode, ServerMsg } from '../shared/protocol.ts';
+import type { PropState } from '../shared/protocol.ts';
+import { yawQuat } from '../shared/math.ts';
+const canvas = document.getElementById('game') as HTMLCanvasElement;
+let net: Net | null = null, game: Game | null = null, menuT = 0;
+const snd = createAudio();
+async function join(how: 'create' | 'code' | 'quick' | 'practice', mode: Mode, name: string, code?: string) {
+  snd.unlock(); if (net) return; if (how === 'practice') void ctl.lock();
+  const n: Net = (net = new Net({ msg: m => onMsg(n, m), snap: s => { if (net === n) game?.onSnap(s); }, close: () => { if (net === n) { quit(); ui.error('Lost connection to the server.'); } } }));
+  try { await n.ready; n.send({ t: 'join', name, mode, how, code }); } catch (e) { if (net === n) { quit(); ui.error((e as Error).message); } }
+}
+function quit() { const n = net; net = null; n?.send({ t: 'leave' }); n?.close(); game?.dispose(); game = null; document.exitPointerLock(); showcase(); ui.menu(); }
+function onMsg(n: Net, m: ServerMsg) {
+  if (net !== n) return;
+  if (m.t === 'welcome') { game?.dispose(); game = new Game(m, { net: n, env, act, snd, ui, ctl, map }); }
+  else if (m.t === 'error') { if (m.fatal) quit(); ui.error(m.msg); }
+  else { const was = game?.phase; game?.onMsg(m); if (m.t === 'phase' && m.phase !== 'lobby' && was === 'lobby' && !ctl.locked) void ctl.lock().then(() => { if (!ctl.locked) ui.paused(true); }); }
+}
+const ui = createUI({
+  join: (h, m, n, c) => void join(h, m, n, c), leave: quit, team: t => net?.send({ t: 'team', team: t }), ready: r => net?.send({ t: 'ready', ready: r }), bots: on => net?.send({ t: 'bots', on }), start: () => net?.send({ t: 'start' }),
+  resume: () => { snd.unlock(); void ctl.lock(); }, settings: s => { ctl.settings = s; snd.volume(s.volume); env?.setQuality(s.quality); size(); },
+});
+const ctl = new Controls(canvas, ui.settings); ctl.onLock = on => { if (game && game.phase !== 'lobby') ui.paused(!on && game.phase !== 'matchEnd'); };
+canvas.addEventListener('click', () => { if (game && game.phase !== 'lobby' && !ctl.locked) void ctl.lock(); });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+const map = buildMap();
+const assets = await loadAssets(renderer, (f, l) => ui.loading(f * 0.85, l));
+ui.loading(0.88, 'Raising the barn'); await new Promise(r => setTimeout(r, 30));
+const env = createEnvironment(renderer, assets, map, ui.settings.quality);
+const act = createActors(env, assets, map); snd.volume(ui.settings.volume);
+function size() { env?.resize(innerWidth, innerHeight, Math.min(devicePixelRatio, 2)); }
+function showcase() { act.syncProps(map.props.map((p, i): PropState => ({ id: i, kind: p.kind, p: p.p, q: yawQuat(p.yaw), holder: -1 }))); act.showView(false); env.camera.fov = 48; env.camera.updateProjectionMatrix(); }
+addEventListener('resize', size); size(); showcase(); ui.loaded(); ui.menu();
+let last = performance.now(), fps = 60, statT = 0;
+function loop(now: number) {
+  requestAnimationFrame(loop); const dt = Math.min(0.1, (now - last) / 1000); last = now; if (dt <= 0) return; fps += (1 / dt - fps) * 0.05;
+  if (game && game.phase !== 'lobby') game.frame(dt);
+  else { menuT += dt; const a = 2.5 + Math.sin(menuT * 0.03) * 0.55, c = env.camera; c.position.set(Math.sin(a) * 22 + 2, 3.2 + Math.sin(menuT * 0.11) * 0.5, Math.cos(a) * -22 + 2); c.lookAt(-4, 3.2, -3); act.update(dt, c); env.render(dt, { hurt: 0, flash: 0, ads: 0 }); }
+  if (ui.settings.showStats && (statT += dt) > 0.25) { statT = 0; ui.stats({ fps, ping: net?.ping ?? 0, loss: net?.lossPct ?? 0, transport: net?.transport ?? '-', ...env.stats() }); }
+}
+requestAnimationFrame(loop);
+// Test hook, used for automated playtests in development builds only.
+if (import.meta.env.DEV) Object.assign(window, { __bs: { get game() { return game; }, get net() { return net; }, env, act, ctl, ui, map, renderer, join } });
