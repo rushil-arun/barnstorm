@@ -13,9 +13,13 @@
     "build": "vite build && esbuild server/main.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/server/main.js",
     "start": "node dist/server/main.js",
     "format": "prettier --write .",
-    "check": "prettier --check . --log-level warn && eslint . --max-warnings 0 && tsc --noEmit && node tools/check-repo.ts && vitest run",
-    "lint": "eslint . --max-warnings 0",
-    "prepare": "git config core.hooksPath .githooks || true"
+    "check": "concurrently --group --kill-others-on-fail=false \"npm:check:*\"",
+    "prepare": "git config core.hooksPath .githooks || true",
+    "check:format": "prettier --check . --log-level warn",
+    "check:lint": "eslint . --max-warnings 0",
+    "check:types": "tsc --noEmit",
+    "check:repo": "node tools/check-repo.ts",
+    "check:test": "vitest run"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
