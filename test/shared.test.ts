@@ -6,7 +6,6 @@ import { B, newMove, stepMove, type Input } from '../shared/movement.ts';
 import { newArms, stepArms } from '../shared/combat.ts';
 import { decodeInputs, decodeSnapshot, encodeInputs, encodeSnapshot, quantInput } from '../shared/protocol.ts';
 import { PROPS, type PropKind } from '../shared/props.ts';
-const R = rng(42);
 const map = buildMap(),
   inp = (buttons: number, yaw = 0, seq = 1): Input => ({ seq, buttons, yaw, pitch: 0, slot: 0 });
 const run = (w: World, m: ReturnType<typeof newMove>, b: number, yaw: number, n: number) => {
@@ -65,18 +64,20 @@ describe('movement', () => {
     const m = run(w, newMove([-30, 0, 1]), B.FWD, 0, 45);
     expect(m.p[1]).toBeGreaterThan(1.2);
   });
-  it('random walk never escapes, sinks or produces NaN', () => {
+  // One assertion per walk: 160,000 expect() calls cost more than the simulation itself.
+  it.each([1, 2, 3, 4])('random walk %i never escapes, sinks or produces NaN', seed => {
     const w = new World(map),
-      m = newMove(map.spawns[0][0].p);
-    let y = 0;
-    for (let i = 0; i < 40000; i++) {
-      if (i % 40 === 0) y = R() * 6.28;
-      stepMove(m, inp((R() * 1200) | 0, y), w);
-      expect(Number.isFinite(m.p[0] + m.p[1] + m.p[2])).toBe(true);
-      expect(Math.abs(m.p[0])).toBeLessThan(39);
-      expect(Math.abs(m.p[2])).toBeLessThan(33);
-      expect(m.p[1]).toBeGreaterThanOrEqual(0);
+      r = rng(seed),
+      m = newMove(map.spawns[seed % 2][seed % 3].p);
+    let y = 0,
+      bad: string | null = null;
+    for (let i = 0; i < 10000 && !bad; i++) {
+      if (i % 40 === 0) y = r() * 6.28;
+      stepMove(m, inp((r() * 1200) | 0, y), w);
+      const [px, py, pz] = m.p;
+      if (!(Math.abs(px) < 39 && Math.abs(pz) < 33 && py >= 0)) bad = `tick ${i}: ${m.p.join(', ')}`; // also true for NaN
     }
+    expect(bad).toBeNull();
   });
 });
 describe('combat and wire format', () => {
