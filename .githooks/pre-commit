@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Checks an export of exactly what is being committed, so another agent's half-finished files can neither break nor hide a commit.
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/barnstorm-check.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+cd "$root"
+git ls-files -z | git checkout-index -z --stdin --prefix="$tmp/"
+git ls-files -z > "$tmp/.staged-files"
+ln -s "$root/node_modules" "$tmp/node_modules"
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX
+cd "$tmp"
+if ! out=$(npm run --silent check 2>&1); then
+  printf '%s\n' "$out" | tail -60
+  echo "✖ Commit blocked: this is what 'npm run check' says about the staged files. Fix the cause and commit again."
+  exit 1
+fi

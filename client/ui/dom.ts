@@ -1,18 +1,37 @@
 /** Tiny DOM helpers. All text goes through textContent, so player names can never inject markup. */
 export type Kid = Node | string | null | false;
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...kids: Kid[]): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag); if (cls) e.className = cls;
-  for (const k of kids) if (k) e.append(k); return e;
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  for (const k of kids) if (k) e.append(k);
+  return e;
 }
-export function button(cls: string, label: string, on: () => void): HTMLButtonElement { const b = el('button', cls, label); b.type = 'button'; b.addEventListener('click', on); return b; }
+export function button(cls: string, label: string, on: () => void): HTMLButtonElement {
+  const b = el('button', cls, label);
+  b.type = 'button';
+  b.addEventListener('click', on);
+  return b;
+}
 /** Text / class / style writers that skip the DOM when nothing changed. */
 export class Live {
   private last = new Map<string, unknown>();
-  is(key: string, v: unknown): boolean { if (this.last.get(key) === v) return false; this.last.set(key, v); return true; }
-  text(n: Element, key: string, v: string | number) { if (this.is(key, v)) n.textContent = String(v); }
-  cls(n: Element, name: string, key: string, on: boolean) { if (this.is(key, on)) n.classList.toggle(name, on); }
-  css(n: HTMLElement | SVGElement, prop: string, key: string, v: string) { if (this.is(key, v)) n.style.setProperty(prop, v); }
-  clear() { this.last.clear(); }
+  is(key: string, v: unknown): boolean {
+    if (this.last.get(key) === v) return false;
+    this.last.set(key, v);
+    return true;
+  }
+  text(n: Element, key: string, v: string | number) {
+    if (this.is(key, v)) n.textContent = String(v);
+  }
+  cls(n: Element, name: string, key: string, on: boolean) {
+    if (this.is(key, on)) n.classList.toggle(name, on);
+  }
+  css(n: HTMLElement | SVGElement, prop: string, key: string, v: string) {
+    if (this.is(key, v)) n.style.setProperty(prop, v);
+  }
+  clear() {
+    this.last.clear();
+  }
 }
 const NS = 'http://www.w3.org/2000/svg';
 /** Side-on silhouettes, 64x24, muzzle to the left. */
@@ -28,10 +47,21 @@ const ICONS: Record<string, string> = {
   kick: 'M22 1h11v11l12 5v5H22z',
 };
 export function icon(name: string, cls = 'ico'): SVGSVGElement {
-  const s = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path');
-  s.setAttribute('viewBox', '0 0 64 24'); s.setAttribute('aria-hidden', 'true'); s.setAttribute('class', cls);
-  p.setAttribute('d', ICONS[name] ?? ICONS.blast); p.setAttribute('fill-rule', 'evenodd'); s.append(p); return s;
+  const s = document.createElementNS(NS, 'svg'),
+    p = document.createElementNS(NS, 'path');
+  s.setAttribute('viewBox', '0 0 64 24');
+  s.setAttribute('aria-hidden', 'true');
+  s.setAttribute('class', cls);
+  p.setAttribute('d', ICONS[name] ?? ICONS.blast);
+  p.setAttribute('fill-rule', 'evenodd');
+  s.append(p);
+  return s;
 }
-export function svg(html: string, cls: string): SVGSVGElement { // static, trusted markup only
-  const t = document.createElement('template'); t.innerHTML = `<svg xmlns="${NS}" aria-hidden="true" class="${cls}" ${html}</svg>`; return t.content.firstElementChild as SVGSVGElement;
+export function svg(html: string, cls: string): SVGSVGElement {
+  // static, trusted markup only
+  const doc = new DOMParser().parseFromString(
+    `<svg xmlns="${NS}" aria-hidden="true" class="${cls}" ${html}</svg>`,
+    'image/svg+xml',
+  );
+  return document.importNode(doc.documentElement, true) as unknown as SVGSVGElement;
 }

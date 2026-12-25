@@ -1,8 +1,32 @@
 # Barnstorm: destructible farm arena FPS (browser)
-Goals, in order: realism, low latency, playable matches. 1v1/2v2/3v3, one map, first person. Must hold ~60 fps on an M-series Mac in Chrome.
-- `shared/` runs on BOTH sides and is the contract: map data (`Piece` boxes), `World` collision, `stepMove`, `stepArms`, `heldPose`, `protocol.ts`. Change it only when unavoidable, keep `npx vitest run` green, and never add platform APIs or nondeterminism.
-- `server/` authoritative 60 Hz sim. Rapier drives loose props only. `client/` predicts the local player with the same shared code.
+Goals, in order: realism, low latency, playable matches. 1v1/2v2/3v3, one map, first person. Hold ~60 fps on an M-series Mac in Chrome.
+
+## Map of the code
+- `shared/` runs on both sides and is the contract: map data (`Piece` boxes), `World` collision, `stepPlayer`, `heldPose`, `protocol.ts`, `parse.ts`.
+- `server/` is the authoritative 60 Hz sim; Rapier drives loose props only. `client/` predicts the local player with the same `stepPlayer`.
+- `client/env`, `client/actors`, `client/ui` know only `client/api.ts`, never each other. `client/main.ts` and `game.ts` connect them.
 - Metres, y up, ground at y=0. Yaw 0 looks along -Z. Vectors are plain arrays.
-- `assets-src/` (git-ignored raw art) -> `npm run assets` -> `public/assets/` (committed, compressed) + manifest.
-- TypeScript is erasable-only: no enums or parameter properties. Import with `.ts` extensions.
-- The repo is PUBLIC: never commit `soldier.glb` (Mixamo licence), keys, IPs or `deploy/state.json`.
+- `assets-src/` (raw, ignored) -> `npm run assets` -> `public/assets/`.
+
+## Workflow
+`npm run check` = format, lint, types, repo guard, tests. The pre-commit hook runs it on exactly the staged files; CI repeats it. `npm run format` fixes layout.
+When corrected, or when a mistake repeats, follow the `correct` skill: enforce it in code rather than adding a line here.
+
+## Rules and what enforces them
+| Rule | Enforced by |
+|---|---|
+| Client and server step players identically | design: `shared/player.ts`; lint: `stepMove`/`stepArms` import ban; test: prediction parity |
+| Shared and sim code is deterministic: no clock, no unseeded randomness | lint |
+| `shared/` has no platform APIs; client, server, env, actors and ui stay separate | lint: import bans |
+| Untrusted data enters through `shared/parse.ts` | lint: `JSON.parse` ban; test: mutated messages |
+| Timers die with their owner; one frame loop | design: `client/timers.ts`; lint |
+| No HTML from strings | lint |
+| Every message and union case is handled | lint: exhaustive switch |
+| No lost promises, `any`, compiler silencing, skipped tests or sleeps in tests | lint |
+| No red commits | pre-commit hook, CI |
+| No Mixamo file, secrets, server addresses or oversized art in this public repo | `tools/check-repo.ts`, `.gitignore` |
+| Checks themselves work | `test/lint.test.ts` fails a real mistake against each |
+
+## Judgement (nothing enforces these)
+- Look at what you render. A screenshot reviewed critically beats a passing build.
+- Comments explain why something surprising is right, never why a shortcut is acceptable.
