@@ -94,7 +94,7 @@ export interface Actors {
   dust(at: V3, power: number): void;
   update(dt: number, camera: THREE.Camera): void;
 }
-export type CreateActors = (env: Environment, assets: Assets, map: GameMap) => Actors;
+export type CreateActors = (env: Environment, assets: Assets, map: GameMap) => Promise<Actors>;
 
 // ---- client/audio.ts (ui agent): fully synthesised WebAudio, 3D panned
 export type Sound =

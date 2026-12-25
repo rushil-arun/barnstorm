@@ -10,7 +10,7 @@ import type { V3 } from '../../shared/math.ts';
 import { type PropKind, propDef } from '../../shared/props.ts';
 import { type NetPlayer, PF, type RosterEntry } from '../../shared/protocol.ts';
 
-export function play(r: THREE.WebGLRenderer, A: Assets, q: URLSearchParams, info: HTMLElement) {
+export async function play(r: THREE.WebGLRenderer, A: Assets, q: URLSearchParams, info: HTMLElement) {
   const num = (k: string, d: number) => +(q.get(k) ?? d),
     mode = q.get('m')!;
   const scene = new THREE.Scene(),
@@ -59,7 +59,7 @@ export function play(r: THREE.WebGLRenderer, A: Assets, q: URLSearchParams, info
       render: none,
       stats: () => ({ draws: 0, tris: 0 }),
     };
-  const act = createActors(env, A, buildMap());
+  const act = await createActors(env, A, buildMap());
   r.shadowMap.enabled = true;
   r.autoClear = false;
   let draws = 0,
@@ -282,7 +282,7 @@ export function play(r: THREE.WebGLRenderer, A: Assets, q: URLSearchParams, info
         if (i > 60) act.updatePlayers([], roster, 0, dt);
       };
     } else if (mode === 'boom') {
-      look([0, 2.2, num('d', 13)], [0, 1.4, 0]);
+      look([num('cx', 0), num('cy', 2.2), num('d', 13)], [num('cx', 0), num('ty', 1.4), 0]);
       const kinds: PropKind[] = ['crate', 'chair', 'barrel', 'hay'];
       kinds.forEach((k, i) =>
         act.addProp({ id: i, kind: k, p: [(i - 1.5) * 2, propDef(k).h[1], -1], q: [0, 0, 0, 1], holder: -1 }),

@@ -3,11 +3,13 @@ import * as THREE from 'three';
 import type { Actors, CreateActors } from '../api.ts';
 import { SLOTS } from '../../shared/combat.ts';
 import type { V3 } from '../../shared/math.ts';
-import { type PropKind, propDef } from '../../shared/props.ts';
+import { PROPS, type PropKind, propDef } from '../../shared/props.ts';
 import { World } from '../../shared/world.ts';
 import { Fx, surfaceOf } from './fx.ts';
 import { Soldier } from './soldier.ts';
 import { ViewModel } from './viewmodel.ts';
+import { weapon } from './weapons.ts';
+import { Timers } from '../timers.ts';
 
 interface PropView {
   kind: PropKind;
@@ -35,13 +37,25 @@ const RIM = () =>
       'uniform float k; varying vec3 n; varying vec3 v; void main(){ float f = pow(1. - abs(dot(normalize(n), normalize(v))), 2.6); gl_FragColor = vec4(vec3(1.,.86,.6) * (f * 1.1 + .035) * k, 1.); }',
   });
 
-export const createActors: CreateActors = (env, assets, map): Actors => {
+export const createActors: CreateActors = async (env, assets, map): Promise<Actors> => {
+  const timers = new Timers(),
+    rest = () => timers.sleep(0);
+  /** One step of loading in a task of its own; timed as `actors:<name>`. */
+  const stage = async <T>(name: string, run: () => T | Promise<T>): Promise<T> => {
+    await rest();
+    const start = performance.now(),
+      out = await run();
+    performance.measure(`actors:${name}`, { start });
+    return out;
+  };
+  for (const w of SLOTS) await stage(w, () => weapon(assets, w));
+  for (const k of Object.keys(PROPS) as PropKind[]) await stage(k, () => assets.prop(k));
+  const view = await stage('view', () => new ViewModel(env, assets)),
+    fx = await stage('fx', () => Fx.create(env, assets, rest));
   const props = new Map<number, PropView>(),
     players = new Map<number, Soldier>(),
     corpses: { id: number; s: Soldier }[] = [],
     ground = new World(map),
-    fx = new Fx(env, assets),
-    view = new ViewModel(env, assets),
     rim = RIM(),
     glow = new THREE.Group(),
     a = new THREE.Vector3(),
@@ -131,13 +145,14 @@ export const createActors: CreateActors = (env, assets, map): Actors => {
     warm.add(assets.prop('grenade'));
     for (const friend of [true, false])
       try {
-        const s = new Soldier(assets, friend, 'warm');
+        const s = await stage('soldier', () => new Soldier(assets, friend, 'warm'));
         for (const w of SLOTS) s.equip(w);
         for (const g of s.guns.values()) g.root.visible = true;
         warm.add(s.root);
       } catch {
         break; // the character file is optional in a fresh public checkout
       }
+    for (const k of Object.keys(PROPS) as PropKind[]) warm.add(assets.prop(k));
     warm.traverse(o => (o.frustumCulled = false));
     warm.scale.setScalar(1e-5);
     env.scene.add(warm);

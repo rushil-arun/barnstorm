@@ -110,7 +110,7 @@ ui.loading(0.88, 'Raising the barn');
 await new Timers().sleep(30);
 const env = createEnvironment(renderer, assets, map, ui.settings.quality);
 performance.mark('bs:env');
-const act = createActors(env, assets, map);
+const act = await createActors(env, assets, map);
 performance.mark('bs:actors');
 snd.volume(ui.settings.volume);
 function size() {

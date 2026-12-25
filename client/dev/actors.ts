@@ -45,5 +45,5 @@ else if (mode === 'props') {
   info.textContent = `draws ${r.info.render.calls} tris ${r.info.render.triangles}`;
 } else {
   const { play } = await import('./actors-play.ts');
-  play(r, A, Q, info);
+  await play(r, A, Q, info);
 }

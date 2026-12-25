@@ -209,7 +209,7 @@ class Sprites {
   }
 }
 /** 4x4 sprite sheet, painted from noise. rg = bump, b = density detail, a = coverage. */
-function atlas(): THREE.Texture {
+async function atlas(rest: () => Promise<void>): Promise<THREE.Texture> {
   const S = 256,
     N = S * 4,
     d = new Uint8Array(N * N * 4),
@@ -242,6 +242,7 @@ function atlas(): THREE.Texture {
     return t * t * (3 - 2 * t);
   };
   for (let f = 0; f < 16; f++) {
+    if (f % 2 === 0) await rest();
     const h = new Float32Array(S * S),
       cov = new Float32Array(S * S),
       ox = f * 13.7,
@@ -314,6 +315,7 @@ interface Chunk {
   age: number;
   life: number;
   rest: boolean;
+  streak: number; // stretch per m/s while flying: motion blur for tiny shards
 }
 export type Surface = 'wood' | 'stone' | 'metal' | 'glass' | 'hay' | 'soft' | 'ground' | 'player';
 export const surfaceOf = (m: string): Surface => {
@@ -340,8 +342,10 @@ const t1 = new THREE.Vector3(),
   tc = new THREE.Color();
 const rnd = (a = 1) => (Math.random() * 2 - 1) * a;
 const CHUNKS = 260;
+const SPLINTER = [0.9, 1.3, 1.8, 2.3].map(k => new THREE.Color('#d9b48a').multiplyScalar(k)); // fresh wood is paler than the board
 
 export class Fx {
+  readonly group = new THREE.Group();
   private soft: Sprites;
   private glow: Sprites;
   private chunks: THREE.InstancedMesh;
@@ -352,18 +356,33 @@ export class Fx {
   private blast = new THREE.PointLight('#ff9a4a', 0, 45, 1.5);
   private env: Environment;
   private sun: THREE.DirectionalLight | null = null;
-  constructor(env: Environment, A: Assets) {
+  private eye = new THREE.Vector3();
+  /** `rest` is awaited between slices of work, to keep the page responsive while loading. */
+  static async create(env: Environment, A: Assets, rest: () => Promise<void>) {
+    return new Fx(env, A, await atlas(rest));
+  }
+  private constructor(env: Environment, A: Assets, map: THREE.Texture) {
     this.env = env;
-    const map = atlas();
     this.soft = new Sprites(900, false, map);
     this.glow = new Sprites(700, true, map);
-    const g = new THREE.BoxGeometry(1, 1, 1, 1, 3, 1),
-      p = g.attributes.position;
+    // A torn sliver: tapered to uneven points, slightly bowed, showing a narrow strip of grain.
+    const g = new THREE.BoxGeometry(1, 1, 1, 3, 4, 1),
+      p = g.attributes.position,
+      uv = g.attributes.uv;
     for (let i = 0; i < p.count; i++) {
-      // splintered ends
-      const y = p.getY(i);
-      if (Math.abs(y) > 0.4) p.setY(i, y - Math.sign(y) * Math.abs(Math.sin(p.getX(i) * 9 + p.getZ(i) * 5 + y)) * 0.3);
-      p.setX(i, p.getX(i) * (1 + Math.sin(y * 11) * 0.15));
+      const x = p.getX(i),
+        y = p.getY(i),
+        z = p.getZ(i),
+        end = Math.abs(y) * 2,
+        thin = 1 - 0.3 * end * end,
+        tooth = end > 0.9 ? [-0.02, -0.2, 0.0, -0.28][Math.round((x + 0.5) * 3)] : 0; // fibres break at different lengths
+      p.setXYZ(
+        i,
+        x * thin * (y > 0 ? 1 : 0.75) + Math.sin(y * 3) * 0.1,
+        y + Math.sign(y) * tooth * (y > 0 ? 1 : 0.6),
+        z * (1 - 0.55 * end * end),
+      );
+      uv.setXY(i, uv.getX(i) * 0.05 + 0.31, uv.getY(i) * 0.22 + 0.4);
     }
     g.computeVertexNormals();
     this.chunks = new THREE.InstancedMesh(g, pbr(A.tex('weathered_planks'), { metalness: 0 }), CHUNKS);
@@ -382,9 +401,11 @@ export class Fx {
         age: 1,
         life: 0,
         rest: true,
+        streak: 0,
       });
     }
-    env.scene.add(this.soft.mesh, this.glow.mesh, this.chunks, this.flash, this.blast);
+    this.group.add(this.soft.mesh, this.glow.mesh, this.chunks, this.flash, this.blast);
+    env.scene.add(this.group);
     env.viewScene.add(this.viewFlash);
   }
   // ---------------------------------------------------------------- building blocks
@@ -443,11 +464,33 @@ export class Fx {
     c.s.set(...s);
     c.q.set(rnd(), rnd(), rnd(), rnd()).normalize();
     c.w.set(rnd(12), rnd(12), rnd(12));
+    c.streak = 0;
     c.age = 0;
     c.life = life * (0.8 + Math.random() * 0.4);
     c.rest = false;
     this.chunks.setColorAt(i, tc.set(colour));
     if (this.chunks.instanceColor) this.chunks.instanceColor.needsUpdate = true;
+    return c;
+  }
+  /** Wood torn out by a bullet: thin shards that leave point first. */
+  private splinters(at: V, n: V, count: number) {
+    const near = clamp(at.distanceTo(this.eye) / 3, 0.55, 1);
+    for (let i = 0; i < count; i++) {
+      t2.copy(n)
+        .multiplyScalar(1.2 + Math.random() * 3.4)
+        .add(t1.set(rnd(1.5), rnd(1.5) + 0.7, rnd(1.5)));
+      const L = (0.03 + Math.random() ** 2 * 0.1) * near,
+        c = this.chunkAt(
+          at,
+          t2,
+          [L * (0.12 + Math.random() * 0.14), L, L * (0.07 + Math.random() * 0.07)],
+          SPLINTER[(Math.random() * SPLINTER.length) | 0],
+          4,
+        );
+      c.q.setFromUnitVectors(t1.set(0, 1, 0), t2.normalize());
+      c.w.multiplyScalar(0.7);
+      c.streak = 0.16;
+    }
   }
   // ---------------------------------------------------------------- events
   muzzle(at: V, dir: V, own: boolean, big: boolean) {
@@ -531,14 +574,12 @@ export class Fx {
       for (let i = 0; i < 9 * k; i++)
         this.spark(at, out(3 + Math.random() * 4, 3.2), 0.15 + Math.random() * 0.35, 0.0045);
     if (on === 'glass') for (let i = 0; i < 10 * k; i++) this.chip(at, out(1.4, 1.5), 0.009, [0.9, 1, 1.05]);
-    if (on === 'wood' || on === 'hay' || on === 'stone' || on === 'ground' || on === 'soft') {
+    if (on === 'hay' || on === 'stone' || on === 'ground' || on === 'soft') {
       const m = on === 'ground' ? 7 : 6;
       for (let i = 0; i < m * k; i++)
         this.chip(at, out(1.6 + Math.random() * 1.8, 1.3), 0.006 + Math.random() * 0.012, c, 0.8 + Math.random() * 0.5);
     }
-    if (on === 'wood' && Math.random() < 0.75)
-      for (let i = 0; i < 2 * k; i++)
-        this.chunkAt(at, out(1.6, 1), [0.007, 0.05 + Math.random() * 0.06, 0.006], '#e6cfa8', 5);
+    if (on === 'wood') this.splinters(at, n, Math.ceil(12 * k));
   }
   shatter(at: V, half: readonly number[], on: Surface) {
     const c = DUST[on],
@@ -677,6 +718,7 @@ export class Fx {
     if (Math.random() < 0.25) this.smoke(at, t2.set(rnd(0.1), 0.4, rnd(0.1)), 0.025, 0.8, [0.6, 0.6, 0.6], 0.3, 0.22);
   }
   update(dt: number, camera: THREE.Camera) {
+    this.eye.setFromMatrixPosition(camera.matrixWorld);
     if (!this.sun)
       this.env.scene.traverse(
         o => (o as THREE.DirectionalLight).isDirectionalLight && (this.sun ??= o as THREE.DirectionalLight),
@@ -718,7 +760,9 @@ export class Fx {
           }
         }
       }
-      this.chunks.setMatrixAt(i, tm.compose(c.p, c.q, t1.copy(c.s).multiplyScalar(c.age >= c.life ? 0 : fade)));
+      t1.copy(c.s).multiplyScalar(c.age >= c.life ? 0 : fade);
+      if (!c.rest) t1.y *= 1 + c.v.length() * c.streak;
+      this.chunks.setMatrixAt(i, tm.compose(c.p, c.q, t1));
     });
     if (dirty) this.chunks.instanceMatrix.needsUpdate = true;
   }

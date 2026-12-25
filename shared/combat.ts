@@ -225,9 +225,10 @@ export function heldPose(kind: PropKind, m: { p: V3; h: number }, yaw: number, p
     qy = yawQuat(yaw),
     pt = Math.max(-0.7, Math.min(0.6, pitch * 0.6));
   if (long) {
-    // carried across the body like a battering ram
-    const q = qMul(qMul(qy, qAxis([1, 0, 0], pt)), qAxis([0, 0, 1], Math.PI / 2));
-    return { p: add([m.p[0], m.p[1] + m.h * 0.62, m.p[2]], qRot(qy, [0, 0, -0.75])), q };
+    // Carried across the body like a battering ram. A ladder lies flat, so its carrier sees both rails and the rungs.
+    const flat = kind === 'ladder',
+      q = qMul(qMul(qy, qAxis([1, 0, 0], pt - (flat ? 1.5 : 0))), qAxis([0, 0, 1], Math.PI / 2));
+    return { p: add([m.p[0], m.p[1] + m.h * (flat ? 0.68 : 0.62), m.p[2]], qRot(qy, [0, 0, flat ? -1.05 : -0.75])), q };
   }
   const reach = 0.45 + d.h[2],
     y = m.p[1] + m.h * 0.6 + pt * 0.55;

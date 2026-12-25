@@ -121,7 +121,12 @@ export class ViewModel {
     body.traverse(o => (o as THREE.SkinnedMesh).isSkinnedMesh && skins.push(o as THREE.SkinnedMesh));
     const skin = skins.find(s => /Mesh/i.test(s.name)) ?? skins[0];
     for (const s of skins) if (s !== skin) s.removeFromParent();
-    skin.geometry = onlyBones(skin, n => /(Left|Right)(Arm|ForeArm|Hand)/.test(n) && !/Shoulder/.test(n));
+    skin.geometry = onlyBones(
+      skin,
+      n => /(Left|Right)(ForeArm|Hand)/.test(n),
+      0.3,
+      n => /(Left|Right)Arm/.test(n),
+    );
     skin.frustumCulled = false;
     skin.castShadow = skin.receiveShadow = true;
     skin.material = (skin.material as THREE.MeshStandardMaterial).clone();
@@ -396,7 +401,7 @@ export class ViewModel {
           .add(v1.set(sx * 0.2, bounce * 0.1, 0))
           .applyMatrix4(this.root.matrixWorld);
       // Reach further by letting the unseen shoulder move forward.
-      const gap = g[s].p.distanceTo(at) - 0.5;
+      const gap = g[s].p.distanceTo(at) - 0.4;
       if (gap > 0) at.lerp(g[s].p, clamp(gap / g[s].p.distanceTo(at), 0, 0.6));
       arm.parent!.updateWorldMatrix(true, false);
       arm.position.copy(arm.parent!.worldToLocal(at));
@@ -411,12 +416,12 @@ export class ViewModel {
         .sub(at);
       const elbow = v2.setFromMatrixPosition(rig.bones[`${s}ForeArm`].matrixWorld),
         m = this.sleeves[s],
-        from = at.clone().lerp(elbow, 0.45);
+        from = elbow.clone().lerp(g[s].p, 0.22); // starts inside the cuff
       away.add(at).sub(from);
       m.position.copy(this.root.worldToLocal(from));
       m.quaternion.setFromUnitVectors(Y, away.clone().normalize());
       m.quaternion.premultiply(q1.copy(this.root.quaternion).invert());
-      m.scale.set(0.058, away.length(), 0.058);
+      m.scale.set(0.047, away.length(), 0.047);
     }
   }
   private animateParts(w: Weapon, t: number, left: { g: Grip | null }, right: { g: Grip }) {
@@ -515,18 +520,30 @@ function trolley() {
 const Y = new THREE.Vector3(0, 1, 0),
   IDENTITY = new THREE.Matrix4(),
   X = new THREE.Vector3(1, 0, 0);
-/** Copy of a skinned geometry that keeps only triangles owned by matching bones. */
-export function onlyBones(skin: THREE.SkinnedMesh, keep: (bone: string) => boolean) {
+/** Copy of a skinned geometry that keeps triangles held at least `min` by `keep` bones and otherwise only by `also` bones. */
+export function onlyBones(
+  skin: THREE.SkinnedMesh,
+  keep: (bone: string) => boolean,
+  min = 0.97,
+  also: (bone: string) => boolean = () => false,
+) {
   const g = skin.geometry,
     ix = g.index!,
     si = g.attributes.skinIndex,
     sw = g.attributes.skinWeight,
-    ok = skin.skeleton.bones.map(b => keep(b.name)),
+    kept = skin.skeleton.bones.map(b => keep(b.name)),
+    fine = skin.skeleton.bones.map(b => keep(b.name) || also(b.name)),
     out: number[] = [];
   const owned = (i: number) => {
-    let s = 0;
-    for (let k = 0; k < 4; k++) if (ok[si.getComponent(i, k)]) s += sw.getComponent(i, k);
-    return s > 0.97; // anything shared with the hidden torso would stretch
+    let k = 0,
+      f = 0;
+    for (let c = 0; c < 4; c++) {
+      const w = sw.getComponent(i, c),
+        b = si.getComponent(i, c);
+      if (kept[b]) k += w;
+      if (fine[b]) f += w;
+    }
+    return k >= min && f > 0.97; // anything shared with the hidden torso would stretch
   };
   for (let i = 0; i < ix.count; i += 3) {
     const t = [ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)];
