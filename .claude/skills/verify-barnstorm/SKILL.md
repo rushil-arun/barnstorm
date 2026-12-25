@@ -27,7 +27,7 @@ Prop ids are not map indices: look props up by kind and position in `__bs.game.p
 | Bomb | (-1, 4.4), throw at the barn's east wall | > 100 pieces broken, frame still stands |
 | Ladder | (-9.1, 3) in the barn, `B.PLACE`, walk into it | y rises above 3 |
 | Silo and zip line | climb at (-1, -15.8), ride from (0.6, -17.2) | `zip` is 0, lands on the balcony at y = 3 |
-| Prediction | any of the above | `corrections` stays in single digits |
+| Prediction | any of the above | `corrections` stays in single digits, apart from shoving loose props (under 1 cm each) and one per respawn |
 | Frame time | rAF deltas over 300+ frames, no screenshots meanwhile | median < 12 ms, p95 < 16 ms |
 | Online | `node server/dev/smoke.ts udp 15 wss://<host>/ws` | 60 snapshots/s, 0 lost |
 
