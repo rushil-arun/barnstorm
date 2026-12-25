@@ -103,11 +103,15 @@ const renderer = new THREE.WebGLRenderer({
   stencil: false,
 });
 const map = buildMap();
+performance.mark('bs:boot');
 const assets = await loadAssets(renderer, (f, l) => ui.loading(f * 0.85, l));
+performance.mark('bs:assets');
 ui.loading(0.88, 'Raising the barn');
 await new Timers().sleep(30);
 const env = createEnvironment(renderer, assets, map, ui.settings.quality);
+performance.mark('bs:env');
 const act = createActors(env, assets, map);
+performance.mark('bs:actors');
 snd.volume(ui.settings.volume);
 function size() {
   env?.resize(innerWidth, innerHeight, Math.min(devicePixelRatio, 2));
@@ -121,6 +125,7 @@ function showcase() {
 addEventListener('resize', size);
 size();
 showcase();
+performance.mark('bs:ready');
 ui.loaded();
 ui.menu();
 let last = performance.now(),
