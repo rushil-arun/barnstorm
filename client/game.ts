@@ -423,6 +423,8 @@ export class Game {
         if (m.phase === 'lobby') {
           this.ctl.release();
           this.act.showView(false);
+          this.act.updatePlayers([], this.roster, 0, 0.016); // no bodies or name tags behind the lobby
+          this.act.respawnAll();
           this.ui.lobby(this.code, this.mode, [...this.roster.values()], this.id, this.botsOn);
         } else if (m.phase === 'matchEnd') {
           this.ui.matchEnd(m.winner === this.team, [...this.roster.values()], m.score, this.team);
