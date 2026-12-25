@@ -157,7 +157,7 @@ export class Game {
       const back = viewDir(this.specYaw, -0.18), h = this.world.raycast(tgt, [-back[0], -back[1], -back[2]], 3); eye = addScaled(tgt, back, -(h ? Math.max(0.2, h.t - 0.25) : 3)); cam.position.set(...eye); cam.rotation.set(-0.18, this.specYaw, 0, 'YXZ');
     }
     const scoped = this.arms.slot === 0 && ads > 0.92 && this.alive && !this.held; const base = c.settings.fov, sp = Math.hypot(this.move.v[0], this.move.v[2]);
-    const hf = THREE.MathUtils.degToRad(base + (sp > 6 ? (sp - 6) * 1.6 : 0)), z = 1 + (w.zoom * (scoped ? 1.25 : 1) - 1) * ads, vf = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(hf / 2) / z / cam.aspect)); if (Math.abs(vf - cam.fov) > 0.01) { cam.fov = vf; cam.updateProjectionMatrix(); }
+    const hf = THREE.MathUtils.degToRad(base + (sp > 6 ? (sp - 6) * 1.6 : 0)), z = 1 + (w.zoom * (scoped ? 1.25 : 1) - 1) * ads, vf = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(hf / 2) / z)); if (Math.abs(vf - cam.fov) > 0.01) { cam.fov = vf; cam.updateProjectionMatrix(); }
     cam.updateMatrixWorld(); this.snd.listener(eye, cam.rotation.y, cam.rotation.x);
     this.act.updatePlayers(this.remote, this.roster, this.team, dt);
     this.act.updateView({ weapon: SLOTS[this.arms.slot], ads, reload: this.arms.reload, reloadTotal: w.reload, swap: this.arms.swap, speed: sp, grounded: this.move.grounded, crouch: this.move.h < 1.5, sprint: sp > 6 && this.move.grounded, zip: this.move.zip >= 0, climbing: this.move.climbing, held: this.held, lookDX: c.dx, lookDY: c.dy, velY: this.move.v[1] }, dt); c.dx = c.dy = 0;

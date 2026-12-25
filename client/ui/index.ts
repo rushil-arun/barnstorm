@@ -6,14 +6,14 @@ import { SLOTS, WEAPONS } from '../../shared/combat.ts';
 import { button, el, icon, Live, svg } from './dom.ts';
 
 const KEY = 'barnstorm.settings';
-const DEFAULTS: Settings = { name: '', sens: 1, adsSens: 0.8, fov: 75, quality: 'high', volume: 0.8, invertY: false, showStats: false };
+const DEFAULTS: Settings = { name: '', sens: 1, adsSens: 0.8, fov: 64, quality: 'high', volume: 0.8, invertY: false, showStats: false };
 const PROP_NAMES: Record<string, string> = { crate: 'Crate', crate_small: 'Small crate', military: 'Ammo crate', barrel: 'Steel barrel', barrel_red: 'Fuel barrel', wine_barrel: 'Wine barrel', propane: 'Propane tank', jerrycan: 'Jerrycan', ladder: 'Ladder', stepladder: 'Stepladder', hay: 'Hay bale', tyre: 'Tyre', bucket: 'Bucket', milk_crate: 'Milk crate', cardboard: 'Cardboard box', chair: 'Chair', plank: 'Plank', bomb: 'Bomb', grenade: 'Grenade' };
 const CONTROLS: [string, string][] = [['W A S D', 'Move'], ['Space', 'Jump'], ['Shift', 'Sprint'], ['C', 'Crouch, or slide while sprinting'], ['Left click', 'Fire, or throw what you carry'], ['Right click', 'Aim'], ['R', 'Reload'], ['E', 'Pick up, or grab a zip line'], ['F', 'Place upright: ladders, bomb'], ['Q', 'Put down'], ['V', 'Kick'], ['1 – 5 / wheel', 'Switch weapon'], ['Tab', 'Scoreboard'], ['Esc', 'Pause']];
 const num = (x: unknown, a: number, b: number, d: number) => (typeof x === 'number' && Number.isFinite(x) ? Math.min(b, Math.max(a, x)) : d);
 function loadSettings(): Settings {
   let s: Partial<Settings> = {}; try { s = JSON.parse(localStorage.getItem(KEY) ?? '{}') ?? {}; } catch { /* private mode or corrupt: use defaults */ }
   return {
-    name: typeof s.name === 'string' ? s.name.slice(0, 16) : '', sens: num(s.sens, .1, 4, 1), adsSens: num(s.adsSens, .1, 2, .8), fov: num(s.fov, 60, 100, 75),
+    name: typeof s.name === 'string' ? s.name.slice(0, 16) : '', sens: num(s.sens, .1, 4, 1), adsSens: num(s.adsSens, .1, 2, .8), fov: num(s.fov, 50, 85, 64),
     quality: (['low', 'medium', 'high', 'ultra'] as const).find(q => q === s.quality) ?? DEFAULTS.quality, volume: num(s.volume, 0, 1, .8), invertY: s.invertY === true, showStats: s.showStats === true,
   };
 }
@@ -100,7 +100,7 @@ export const createUI: CreateUI = (h: UIHandlers): UI => {
   const closeSub = () => { const b = back; back = null; b?.(); };
   const openSub = (id: string, ret: () => void) => { back = ret; show(id); };
   const done = () => { const b = button('primary', 'Done', closeSub); b.dataset.first = ''; return b; };
-  screen('settings', 'sub', el('div', 'panel', el('h2', 'title', 'Settings'), el('div', 'row', el('span', '', 'Name'), name3), slider('Mouse sensitivity', 'sens', .1, 4, .05, v => v.toFixed(2)), slider('Aiming sensitivity', 'adsSens', .1, 2, .05, v => v.toFixed(2)), slider('Field of view', 'fov', 60, 100, 1, v => `${v}°`), slider('Volume', 'volume', 0, 1, .01, v => `${Math.round(v * 100)}%`), el('div', 'row', el('span', '', 'Graphics'), qual), toggle('Invert vertical look', 'invertY'), toggle('Show performance stats', 'showStats'), done()));
+  screen('settings', 'sub', el('div', 'panel', el('h2', 'title', 'Settings'), el('div', 'row', el('span', '', 'Name'), name3), slider('Mouse sensitivity', 'sens', .1, 4, .05, v => v.toFixed(2)), slider('Aiming sensitivity', 'adsSens', .1, 2, .05, v => v.toFixed(2)), slider('Field of view', 'fov', 50, 85, 1, v => `${v}°`), slider('Volume', 'volume', 0, 1, .01, v => `${Math.round(v * 100)}%`), el('div', 'row', el('span', '', 'Graphics'), qual), toggle('Invert vertical look', 'invertY'), toggle('Show performance stats', 'showStats'), done()));
   screen('controls', 'sub', el('div', 'panel', el('h2', 'title', 'Controls'), el('dl', 'keys', ...CONTROLS.flatMap(([k, d]) => [el('dt', '', k), el('dd', '', d)])), el('p', 'dim', 'Ctrl also crouches, but Ctrl+W closes the browser tab. C is safer.'), done()));
   root.addEventListener('keydown', e => { if (e.key === 'Escape' && back) { e.stopPropagation(); closeSub(); } });
 
