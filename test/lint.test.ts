@@ -30,6 +30,12 @@ const MISTAKES: [what: string, file: string, code: string, expected: string][] =
     'Not reproducible',
   ],
   [
+    'Math.random handed to a function, which the call-only rule missed',
+    'server/bots.ts',
+    'export const r: () => number = Math.random;',
+    'Not reproducible',
+  ],
+  [
     'a random-walk test that could not be replayed',
     'test/shared.test.ts',
     'export const x = Math.random();',

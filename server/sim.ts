@@ -62,6 +62,8 @@ export interface Player {
   ack: number;
   credit: number;
   starved: number;
+  spare: number; // fewest inputs left waiting during the current second
+  trim: boolean;
   fireFlag: number;
   kills: number;
   deaths: number;
@@ -86,6 +88,7 @@ export interface Prop {
   doomBy: number;
   thudAt: number;
 }
+const STARVE_TICKS = 12;
 const CREDIT_CAP = 15,
   REACH = 2.4,
   CAR_SAFE = new Set(['invisible']);
@@ -186,6 +189,8 @@ export class Sim {
       ack: 0,
       credit: 5,
       starved: 0,
+      spare: Infinity,
+      trim: false,
       fireFlag: 0,
       kills: 0,
       deaths: 0,
@@ -223,25 +228,29 @@ export class Sim {
       }
     if (p.queue.length > 40) p.queue.splice(0, p.queue.length - 40);
   }
-  /** Credits accrue one per tick, so however many inputs a client floods in, it can never move faster than real time (plus a 250 ms burst after lag). */
+  /** Credits accrue at real time (plus 1% for clock drift), so however many inputs a client floods in, it never moves
+   *  faster than real time beyond a 250 ms burst after lag. The queue is the jitter buffer: if inputs have been waiting
+   *  for a whole second it is deeper than the connection needs, so one extra input is consumed to win that latency back. */
   private consume(p: Player) {
-    p.credit = Math.min(CREDIT_CAP, p.credit + 1);
-    let n = p.queue.length > 8 ? 3 : p.queue.length > 3 ? 2 : 1;
+    p.credit = Math.min(CREDIT_CAP, p.credit + 1.01);
+    if (this.tick % TICK_RATE === 0) {
+      p.trim = p.spare > 0 && p.spare < Infinity;
+      p.spare = Infinity;
+    }
+    let n = p.queue.length > 8 ? 3 : p.queue.length > 3 || (p.trim && p.queue.length > 1) ? 2 : 1;
     n = Math.min(n, p.queue.length, Math.floor(p.credit));
+    if (n > 1) p.trim = false;
+    p.spare = Math.min(p.spare, p.queue.length - n);
     if (n === 0) {
-      if (p.queue.length === 0 && ++p.starved > 12 && p.alive) {
-        p.credit = 0;
-        this.stepPlayer(p, {
-          inp: { seq: p.ack, buttons: 0, yaw: p.yaw, pitch: p.pitch, slot: p.arms.slot },
-          view: this.tick,
-        });
-      }
+      if (p.queue.length > 0 || ++p.starved <= STARVE_TICKS || !p.alive) return;
+      p.credit = 0; // the connection has stalled: let gravity act instead of leaving them hanging in the air
+      const inp: Input = { seq: p.ack, buttons: 0, yaw: p.yaw, pitch: p.pitch, slot: p.arms.slot };
+      this.stepPlayer(p, { inp, view: this.tick });
       return;
     }
     p.starved = 0;
     p.credit -= n;
-    for (let i = 0; i < n; i++) {
-      const q = p.queue.shift()!;
+    for (const q of p.queue.splice(0, n)) {
       p.ack = q.inp.seq;
       this.stepPlayer(p, q);
     }

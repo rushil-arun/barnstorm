@@ -5,7 +5,7 @@ import tseslint from 'typescript-eslint';
 const call = (object, property) => `CallExpression[callee.object.name='${object}'][callee.property.name='${property}']`;
 const ban = {
   random: {
-    selector: call('Math', 'random'),
+    selector: "MemberExpression[object.name='Math'][property.name='random']", // also when passed as a function
     message: 'Not reproducible. Use rng(seed) from shared/math.ts; server code receives its `rand` from the Room.',
   },
   clock: {

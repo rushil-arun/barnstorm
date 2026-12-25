@@ -67,8 +67,22 @@ export class Physics {
   remove(b: Body) {
     this.w.removeRigidBody(b);
   }
+  /** World.step() minus its bookkeeping for torn soft bodies, which re-walks all ~2000 colliders in JS every tick. */
   step() {
-    this.w.step();
+    const w = this.w;
+    w.physicsPipeline.step(
+      w.gravity,
+      w.integrationParameters,
+      w.islands,
+      w.broadPhase,
+      w.narrowPhase,
+      w.bodies,
+      w.colliders,
+      w.softBodies,
+      w.impulseJoints,
+      w.multibodyJoints,
+      w.ccdSolver,
+    );
   }
   free() {
     this.w.free();

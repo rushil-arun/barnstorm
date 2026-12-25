@@ -178,6 +178,7 @@ export function route(from: number, to: number, jitter: () => number): number[] 
   while (r[0] !== from) r.unshift(P[r[0]]);
   return r;
 }
+const SIGHT = 32; // metres at which a quiet enemy is noticed
 export class Bot {
   seq = 0;
   skill: number;
@@ -209,8 +210,8 @@ export class Bot {
   private rand: () => number;
   constructor(rand: () => number, skill = 0.35 + rand() * 0.45) {
     this.rand = rand;
-    this.nadeCd = 6 + rand() * 10;
-    this.carryCd = 8 + rand() * 12;
+    this.nadeCd = 4 + rand() * 10;
+    this.carryCd = 4 + rand() * 12;
     this.skill = skill;
   }
   reset(yaw: number) {
@@ -258,7 +259,8 @@ export class Bot {
         const r = sub(o.move.p, m.p),
           L = len(r),
           facing = dot(norm(r), viewDir(this.yaw, 0));
-        const noticed = facing > 0.45 || L < 4 || (o.fireFlag > 0 && L < 40) || hurt || o === this.target;
+        if (L > SIGHT && o.fireFlag === 0 && o !== this.target) continue;
+        const noticed = (facing > 0.5 && L < SIGHT) || L < 4 || (o.fireFlag > 0 && L < 40) || hurt || o === this.target;
         if (noticed && L < bd && this.sees(sim, me, o)) {
           best = o;
           bd = L;
@@ -295,13 +297,12 @@ export class Bot {
       moveYaw: number | null = null,
       sprint = false;
     const D = t ? dist(t.move.p, m.p) : 99,
-      react = 0.62 - this.skill * 0.35;
+      react = 0.8 - this.skill * 0.35;
     // ---- aiming with drifting error that tightens the longer the target stays in view
     if (t && vis) {
       if ((this.errT -= DT) <= 0) {
         this.errT = 0.22;
-        const s =
-          (0.075 - 0.05 * this.skill) / (0.6 + this.seen * 1.3) + 0.006 + 0.006 * Math.min(1, len(t.move.v) / 7);
+        const s = (0.15 - 0.08 * this.skill) / (0.6 + this.seen * 0.7) + 0.012 + 0.01 * Math.min(1, len(t.move.v) / 7);
         this.err = [
           this.err[0] * 0.3 + (this.rand() - 0.5) * 2.4 * s,
           this.err[1] * 0.3 + (this.rand() - 0.5) * 1.5 * s,
@@ -366,7 +367,7 @@ export class Bot {
         const enemies = [...sim.players.values()].filter(o => o.team !== me.team && o.alive);
         let goal: V3;
         if (this.lastSeen && this.lastSeenAge < 8) goal = this.lastSeen;
-        else if (enemies.length && this.rand() < 0.35)
+        else if (enemies.length && this.rand() < 0.12)
           goal = add(enemies[0].move.p, [(this.rand() - 0.5) * 30, 0, (this.rand() - 0.5) * 30]);
         else goal = g.n[(this.rand() * g.n.length) | 0];
         const to = g.n.reduce(
@@ -376,7 +377,7 @@ export class Bot {
               : k,
           0,
         );
-        this.path = route(s, to, Math.random);
+        this.path = route(s, to, this.rand);
         if (this.path.length > 1 && dist(g.n[this.path[0]], m.p) < 1) this.path.shift();
         if (this.lastSeenAge < 8 && this.path.length <= 1) this.lastSeenAge = 99;
       }
@@ -389,7 +390,7 @@ export class Bot {
         } else moveYaw = Math.atan2(-dx, -dz);
       }
       if (moveYaw !== null) {
-        sprint = this.lastSeenAge > 3;
+        sprint = this.lastSeenAge > 3 && this.scan % 9 < 3.5;
         if (!vis) {
           this.scan += DT;
           goalYaw = moveYaw + (sprint ? 0 : Math.sin(this.scan * 1.7) * 0.5);
@@ -430,9 +431,9 @@ export class Bot {
         if (w.auto) b |= B.FIRE;
         else press(B.FIRE);
         this.burst += DT;
-        if (this.burst > 0.5 + this.skill * 0.5) {
+        if (this.burst > 0.3 + this.skill * 0.25) {
           this.burst = 0;
-          this.rest = 0.25 + this.rand() * 0.35;
+          this.rest = 0.4 + this.rand() * 0.6;
         }
       }
     }

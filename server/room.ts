@@ -145,6 +145,11 @@ export class Room {
         }
     } else for (const m of [...this.members.values()]) if (m.bot) this.drop(m.id);
   }
+  /** Hands a seat to the computer while its connection keeps watching (used by server/dev/bench.ts). */
+  seatBot(id: number) {
+    const m = this.members.get(id);
+    if (m) m.bot = new Bot(this.rand);
+  }
   private autoStart() {
     if (this.phase !== 'lobby') return;
     const h = this.humans;
