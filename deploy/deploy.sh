@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Builds locally, uploads, restarts. First run also installs Node and Caddy (automatic HTTPS).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+j() { node -p "JSON.parse(require('fs').readFileSync('deploy/state.json')).$1"; }
+IP=$(j ip) HOST=$(j host) S="ssh -i $HOME/.ssh/barnstorm_ed25519 -o StrictHostKeyChecking=accept-new -o ConnectTimeout=8"
+npm run typecheck && npm test && npm run build
+for i in $(seq 30); do $S ubuntu@"$IP" true 2>/dev/null && break; [ "$i" = 30 ] && { echo "SSH unreachable (did your home IP change?)"; exit 1; }; sleep 5; done
+$S ubuntu@"$IP" 'cloud-init status --wait >/dev/null || true; sudo mkdir -p /opt/barnstorm && sudo chown ubuntu /opt/barnstorm; command -v rsync >/dev/null || (sudo apt-get update -q && sudo apt-get install -yq rsync)'
+rsync -az --delete --exclude node_modules -e "$S" dist package.json package-lock.json ubuntu@"$IP":/opt/barnstorm/
+$S ubuntu@"$IP" "HOST=$HOST IP=$IP bash -s" <<'R'
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+if ! command -v node >/dev/null; then curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash - >/dev/null; sudo apt-get install -yq nodejs >/dev/null; fi
+if ! command -v caddy >/dev/null; then
+  curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/gpg.key | sudo gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+  curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt | sudo tee /etc/apt/sources.list.d/caddy-stable.list >/dev/null
+  sudo apt-get update -q >/dev/null; sudo apt-get install -yq caddy >/dev/null
+fi
+cd /opt/barnstorm && npm ci --omit=dev --no-audit --no-fund --silent
+sudo tee /etc/systemd/system/barnstorm.service >/dev/null <<U
+[Unit]
+Description=Barnstorm game server
+After=network-online.target
+[Service]
+User=ubuntu
+WorkingDirectory=/opt/barnstorm
+Environment=NODE_ENV=production PORT=8080 HOST=127.0.0.1 RTC_PORT=7777 PUBLIC_IP=$IP
+ExecStart=/usr/bin/node dist/server/main.js
+Restart=always
+RestartSec=1
+Nice=-10
+CPUWeight=1000
+MemoryMax=1200M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+[Install]
+WantedBy=multi-user.target
+U
+printf '%s {\n\treverse_proxy 127.0.0.1:8080\n}\n' "$HOST" | sudo tee /etc/caddy/Caddyfile >/dev/null
+sudo systemctl daemon-reload && sudo systemctl enable -q barnstorm caddy && sudo systemctl restart barnstorm && sudo systemctl reload-or-restart caddy
+sleep 2; curl -fsS http://127.0.0.1:8080/healthz
+R
+echo; echo "Live at https://$HOST"
