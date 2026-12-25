@@ -22,6 +22,7 @@ S[s]?.();
 const bar = document.getElementById('bar')!; if (!q.has('bar') && s !== 'sounds') bar.className = 'off';
 const add = (t: string, f: () => void) => { const b = document.createElement('button'); b.textContent = t; b.onclick = f; bar.append(b); };
 for (const k of Object.keys(S)) add(k, S[k]); for (const k of Object.keys(RECIPES) as Sound[]) add('♪ ' + k, () => { audio.unlock(); audio.play(k); }); add('♪ boom 40 m left', () => { audio.unlock(); audio.play('boom', [-40, 0, 0]); }); let z = false; add('♪ zip loop', () => { audio.unlock(); audio.loop('zip', (z = !z)); }); let w = false; add('♪ wind loop', () => { audio.unlock(); audio.loop('wind', (w = !w)); });
+{ const C = AudioContext; class T extends C { constructor(o?: AudioContextOptions) { super(o); (window as unknown as { ac: AudioContext }).ac = this; } } window.AudioContext = T; }
 /** Objective checks, since nobody is listening: peak, clipping, loudness, centroid, effective length, energy split. */
 export async function audit() {
   const rows: Record<string, unknown>[] = [];
