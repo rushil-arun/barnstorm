@@ -1,8 +1,9 @@
 /** Bevelled, box-mapped, instanced building pieces. One draw call per material; a piece dies by zeroing its size. */
 import * as THREE from 'three';
 import type { Assets } from '../api.ts';
-import { BARN, type Mat } from '../../shared/map.ts';
+import { BARN, HOUSE, type Mat, SILO } from '../../shared/map.ts';
 import { type Quat, type V3, qRot } from '../../shared/math.ts';
+import { DETAIL } from './surfaces.ts';
 
 /** Unit box as 6 faces + 12 chamfers + 8 corners. position = corner sign, aOwn = axes that are NOT inset by the bevel, aUvN = uv projection axis. */
 const base = (() => {
@@ -132,6 +133,16 @@ export class BoxBatch {
     for (const a of this.attrs) a.needsUpdate = true;
   }
 }
+/** Added to a piece's seed (which is below 1) to ask for special treatment in the shaders. */
+export const FLAG = {
+  /** Cut the top along the underside of the house or barn roof: wall cells are boxes, gables are not. */
+  houseRoof: 8,
+  barnRoof: 16,
+  /** Thin plaster over brick: where it has fallen off there is nothing, and the brick shows. */
+  skin: 24,
+};
+const f = (n: number) => n.toFixed(3);
+const slope = (b: { eave: number; ridge: number }, half: number) => f((b.ridge - b.eave) / half);
 const VERT_PARS = /* glsl */ `
 attribute vec3 aOwn; attribute float aUvN; attribute vec3 iPos; attribute vec4 iQuat; attribute vec4 iHalf; attribute vec4 iUv; uniform float uBevel, uSeal;
 vec3 qrot(vec4 q, vec3 v){ return v + 2.0*cross(q.xyz, cross(q.xyz, v) + q.w*v); }
@@ -143,6 +154,12 @@ vec3 boxLocal(){
     float g = iHalf.w-10.0; vec3 ax = g<0.5?vec3(1,0,0):g<1.5?vec3(0,1,0):vec3(0,0,1); float t = dot(position,ax)*0.5+0.5, r = fract(iUv.w*7.13);
     vec3 side = 1.0-ax; p = p*ax*mix(1.0, 0.55+0.45*step(0.0,position.x+position.y+position.z), t) + p*side*mix(1.0, 0.18+0.4*r, t) + side*h*t*(r-0.5)*0.8;
   }
+  return p;
+}
+vec3 boxWorld(vec3 l){
+  vec3 p = qrot(iQuat, l) + iPos; float k = floor(iUv.w/8.0);
+  if (k == 1.0) p.y = min(p.y, ${f(HOUSE.ridge + 0.02)} - abs(p.z - ${f(HOUSE.z)})*${slope(HOUSE, HOUSE.l / 2)});
+  if (k == 2.0) p.y = min(p.y, ${f(BARN.ridge + 0.02)} - abs(p.x - ${f(BARN.x)})*${slope(BARN, BARN.w / 2)});
   return p;
 }`;
 export interface Look {
@@ -159,6 +176,8 @@ export interface Look {
   glass?: boolean;
   /** Centre of a building painted on the outside only. */
   outside?: [number, number];
+  /** Extra surface detail, spliced in after the shared weathering. */
+  detail?: 'house' | 'silo';
 }
 export const depthMat = (() => {
   const m = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
@@ -169,7 +188,7 @@ export const depthMat = (() => {
       .replace('#include <common>', '#include <common>\n' + VERT_PARS)
       .replace(
         '#include <begin_vertex>',
-        'vec3 transformed = qrot(iQuat, boxLocal()) + iPos; if (transformed.y < .05) transformed.y -= .4;',
+        'vec3 transformed = boxWorld(boxLocal()); if (transformed.y < .05) transformed.y -= .4;',
       );
   };
   return m;
@@ -234,10 +253,17 @@ export function boxMaterial(
           vAoMapUv = bu;
         #endif`,
       )
-      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = qrot(iQuat, normal); vWn = objectNormal;')
+      .replace(
+        '#include <beginnormal_vertex>',
+        'vec3 objectNormal = qrot(iQuat, normal); vWn = objectNormal;' +
+          // The silo is built from flat staves but shaded as the round tower it stands for.
+          (L.detail === 'silo'
+            ? `{ vec2 rd = (qrot(iQuat, boxLocal()) + iPos).xz - vec2(${f(SILO.x)}, ${f(SILO.z)}); if (dot(rd, rd) < 16.0 && abs(normal.z) > .5) objectNormal = normalize(vec3(rd.x, 0.0, rd.y))*sign(normal.z); }`
+            : ''),
+      )
       .replace(
         '#include <begin_vertex>',
-        'vec3 transformed = qrot(iQuat, bl) + iPos; if (transformed.y < .008) transformed.y -= .04; vWp = transformed; vInst = vec4(iUv.w, iHalf.w, 0.0, 0.0);',
+        'vec3 transformed = boxWorld(bl); if (transformed.y < .008) transformed.y -= .04; vWp = transformed; vInst = vec4(iUv.w, iHalf.w, 0.0, 0.0);',
       );
     s.fragmentShader = s.fragmentShader
       .replace(
@@ -267,6 +293,7 @@ export function boxMaterial(
           diffuseColor.rgb *= mix(vec3(1.0), vec3(.62,.52,.40), uGrime*low);
           diffuseColor.rgb *= 1.0 - uGrime*0.38*smoothstep(0.52,0.78,streak.r)*(1.0-abs(nw.y)) - uGrime*0.22*smoothstep(.45,.8,n1.r);
           ${L.glass ? 'float dirt = smoothstep(.4,.75,n2.b*.6+n1.a*.4); diffuseColor.rgb = mix(vec3(.02,.025,.02), vec3(.32,.28,.2), dirt); diffuseColor.a = mix(.16,.62,dirt);' : ''}
+          ${L.detail ? DETAIL[L.detail] : ''}
         }`,
       )
       .replace(
@@ -275,7 +302,7 @@ export function boxMaterial(
       );
   };
   // Look-dependent shader text is invisible to the default key, which only sees the callback's source.
-  m.customProgramCacheKey = () => `box${L.glass}${L.outside}`;
+  m.customProgramCacheKey = () => `box${L.glass}${L.outside}${L.detail}`;
   return m;
 }
 
@@ -288,14 +315,17 @@ export const LOOKS: Record<Exclude<Mat, 'invisible'>, [string, Look]> = {
   beam: ['brown_planks_03', { tile: 1.7, tint: '#c8a27c', vary: 0.2, bevel: 0.014 }],
   floor: ['old_wood_floor', { tile: 1.7, tint: '#dcbf9c', vary: 0.22 }],
   brick: ['red_brick_03', { tile: 1.15, vary: 0.05, bevel: 0.003, tint: '#f2dccb' }],
-  plaster: ['white_plaster_02', { tile: 2.2, tint: '#e8dcc6', vary: 0.03, bevel: 0.002, grime: 0.15 }],
+  plaster: ['white_plaster_02', { tile: 2.2, tint: '#e8dcc6', vary: 0.03, bevel: 0.002, grime: 0.15, detail: 'house' }],
   metalroof: [
     'worn_corrugated_iron',
     { tile: 1.9, metal: 0.55, rough: 0.95, tint: '#b8a596', vary: 0.12, bevel: 0.004 },
   ],
   iron: ['corrugated_iron_02', { tile: 1.5, metal: 0.6, rough: 0.95, tint: '#cbbba6', vary: 0.14, bevel: 0.004 }],
   shingle: ['grey_roof_tiles_02', { tile: 2.0, tint: '#a8927e', vary: 0.12, bevel: 0.004 }],
-  concrete: ['concrete_floor_worn_001', { tile: 2.6, tint: '#ffeeda', vary: 0.07, bevel: 0.02, grime: 0.45 }],
+  concrete: [
+    'concrete_floor_worn_001',
+    { tile: 2.6, tint: '#ffeeda', vary: 0.03, bevel: 0.02, grime: 0.45, detail: 'silo' },
+  ],
   stone: ['stone_wall', { tile: 1.7, tint: '#b9b0a4', vary: 0.05, bevel: 0.015 }],
   glass: ['white_plaster_02', { tile: 3, glass: true }],
   fence: ['weathered_planks', { tile: 1.6, tint: '#bfae98', vary: 0.25, bevel: 0.008 }],

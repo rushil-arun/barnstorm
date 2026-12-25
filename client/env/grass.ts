@@ -88,11 +88,11 @@ function bladeMaterial(L: Layer, ground: Ground): THREE.MeshLambertMaterial {
         if (uL.x > 200.0) keep *= step(.5, outy);
         float hB = mix(.13+.16*n.g+.07*aO.z, (.30+.45*n.g+.25*aO.z)*uTall, outy)*(.72+.5*k.b); hB *= 1.0+.35*smoothstep(.93,1.0,aO.z);
         float t = position.y, a = aO.z*44.0; vec2 dir = vec2(cos(a),sin(a)); vec3 w = windAt(g);
-        vec2 lean = (vec2(cos(a*3.1),sin(a*3.1))*(.25+.55*aO.w) + w.xy*.9)*hB; float wd = uL.y*(.7+.6*aO.w)*(1.0-t*t*.75)*step(.001,keep)*mix(1.0,1.5,outy);
+        vec2 lean = (vec2(cos(a*3.1),sin(a*3.1))*(.25+.55*aO.w) + w.xy*.9)*hB; float high = smoothstep(2.5, 9.0, cameraPosition.y); float wd = (1.0 + .6*high)*uL.y*(.7+.6*aO.w)*(1.0-t*t*.75)*step(.001,keep)*mix(1.0,1.5,outy);
         vec3 transformed = vec3(g.x,0.0,g.y) + vec3(dir.x*wd*position.x + lean.x*t*t, hB*t*(1.0-.18*dot(lean,lean)/(hB*hB+.001)*t), dir.y*wd*position.x + lean.y*t*t);
         transformed.y += texture2D(uHt, g/400.0+.5).r - .015; if (keep < .01) transformed = vec3(g.x,-50.0,g.y); transformed.xz -= modelMatrix[3].xz;
         float dry = smoothstep(.42,.72,n2.b*.6+aO.w*.42); vec3 lush = mix(vec3(.045,.072,.016), vec3(.086,.098,.032), aO.z), straw = mix(vec3(.25,.195,.085), vec3(.18,.155,.06), aO.w);
-        vCol = mix(lush, straw, dry*.62 + outy*.16) * (uL.x > 200.0 ? .6 : 1.0) * mix(.30, 1.18, t) * (.75+.5*n2.r); vT = t;`,
+        vCol = mix(lush, straw, dry*.62 + outy*.16) * (uL.x > 200.0 ? mix(.6,.72,high) : 1.0) * mix(mix(.30,.5,high), 1.18, t) * (.75+.5*n2.r); vT = t;`,
       )
       .replace(
         '#include <beginnormal_vertex>',

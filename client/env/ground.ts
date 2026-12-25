@@ -113,6 +113,7 @@ export function createGround(assets: Assets, d: Uint8Array<ArrayBuffer>): Ground
         c *= 1.0-.45*damp; ro = mix(ro, ro*.62, damp); nn = mix(nn, vec3(0.0,0.0,1.0), pud); ro = mix(ro,.05+.10*n3.g,pud); c = mix(c, vec3(.075,.054,.035)*(.7+.6*n1.b), pud);
         float dist = length(vViewPosition), rowf = smoothstep(.40,.60,texture2D(uNoise,p*.0021+.3).b);
         vec3 fld = mix(vec3(.058,.074,.022), vec3(.118,.108,.044), rowf)*(.62+.75*n1.g)*(.8+.4*n2.r); // far fields take the colour of standing grass and stubble
+        if (dist > 18.0) { vec2 tq = vec2(p.x*.8+p.y*.3, p.y*.8-p.x*.3); vec4 t1 = texture2D(uNoise, tq*.37), t2 = texture2D(uNoise, tq*1.9); fld *= mix(1.0, .35+1.3*(t1.r*.45+t2.g*.55), 1.0-smoothstep(90.0,220.0,dist)); fld = mix(fld, vec3(.17,.135,.055), smoothstep(.56,.74,t1.b*.5+t2.r*.5)*.55); } // tussocks and straw, for the view from the silo
         c = mix(c, fld, smoothstep(18.0,60.0,dist)*max(outs,k.b)*.9); c *= mix(1.0, .65+.7*n3.r, smoothstep(30.0,120.0,dist));
         gSpec = (1.0-.85*max(outs,k.b))*mix(.45,1.0,pud);
         vec2 qb = abs(vWp.xz-vec2(${BARN.x}.0,${BARN.z}.0))-vec2(${BARN.w / 2},${BARN.l / 2}); // trodden earth and straw inside the barn

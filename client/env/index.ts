@@ -205,7 +205,9 @@ function createExtras(
 ): { group: THREE.Group; tick(t: number): void } {
   const group = new THREE.Group(),
     lights: THREE.PointLight[] = [];
-  map.lamps.forEach(p => {
+  // One more lantern than the map lists: it hangs from the ridge, out of reach, to give the loft a warm middle.
+  const loft: V3 = [BARN.x + 0.9, 6.35, BARN.z - 5.6];
+  [...map.lamps, loft].forEach(p => {
     const g = assets.model('Lantern_01');
     g.position.set(p[0], p[1] - 0.15, p[2]);
     group.add(g);
@@ -227,7 +229,14 @@ function createExtras(
     l.position.set(p[0], p[1], p[2]);
     lights.push(l);
     group.add(l);
-    const top = p[0] === BARN.x ? BARN.eave - 0.25 : p[1] + 0.6,
+    const top =
+        p === loft
+          ? BARN.ridge - 0.6
+          : p[0] === BARN.x
+            ? p[1] < BARN.loft
+              ? BARN.loft - 0.06
+              : BARN.eave - 0.25
+            : p[1] + 0.6,
       r = new THREE.Mesh(
         new THREE.CylinderGeometry(0.004, 0.004, Math.max(0.05, top - p[1] - 0.12), 5),
         new THREE.MeshStandardMaterial({ color: '#2a2622', roughness: 0.7 }),

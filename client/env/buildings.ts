@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import type { Assets } from '../api.ts';
 import { type GameMap, type Mat, BARN, HOUSE, NOT_DRAWN, SHED, SILO } from '../../shared/map.ts';
 import { type Quat, type V3, QID, qAxis, qMul, qRot, add, rng, sub, len, norm, scale } from '../../shared/math.ts';
-import { BoxBatch, grainOf, makeLooks, uvOffset } from './boxes.ts';
+import { BoxBatch, FLAG, grainOf, makeLooks, uvOffset } from './boxes.ts';
+import { createDecor } from './decor.ts';
+import { dressHouse, runsAlongX } from './house.ts';
 
 export interface Buildings {
   group: THREE.Group;
@@ -27,7 +29,7 @@ export function createBuildings(map: GameMap, assets: Assets): Buildings {
   const batch = (m: Mat) => {
     let b = batches.get(m);
     if (!b) {
-      b = new BoxBatch((caps[m] ?? 0) + 1400, looks[m]);
+      b = new BoxBatch((caps[m] ?? 0) + 1800, looks[m]);
       if (m === 'glass') b.mesh.castShadow = false;
       batches.set(m, b);
       group.add(b.mesh);
@@ -35,10 +37,10 @@ export function createBuildings(map: GameMap, assets: Assets): Buildings {
     return b;
   };
   /** parents: the detail disappears when ANY of them dies. */
-  const put = (m: Mat, p: V3, h: V3, q: Quat = QID, parents: number[] = [], grain?: number, uv?: V3) => {
+  const put = (m: Mat, p: V3, h: V3, q: Quat = QID, parents: number[] = [], grain?: number, uv?: V3, flag = 0) => {
     const b = batch(m),
       g = grain ?? grainOf(m, h, q),
-      i = b.add(p, q, h, g, uv ?? uvOffset(p, q), R());
+      i = b.add(p, q, h, g, uv ?? uvOffset(p, q), R() + flag);
     for (const k of parents) refs[k].push({ b, i, h });
   };
   const at = (p: V3, r = 0.12) =>
@@ -73,16 +75,22 @@ export function createBuildings(map: GameMap, assets: Assets): Buildings {
       continue;
     }
     if (mat === 'barnboard') {
+      const top0 = p[1] + h[1] > BARN.eave + 0.01 && h[0] > h[2]; // a gable cell, to be cut along the roof
       // two or three individual planks per section, each slightly proud or shy, with thin gaps that let light through
       const alongX = h[0] > h[2],
         w = alongX ? h[0] : h[2],
         n = Math.max(1, Math.round(w / 0.115)),
-        t = alongX ? h[2] : h[0];
+        t = alongX ? h[2] : h[0],
+        rise = top0 ? (w * (BARN.ridge - BARN.eave)) / (BARN.w / 2) + 0.12 : 0,
+        ends = top0 && !map.pieces.some(o => o.mat === mat && o.p[0] === p[0] && o.p[2] === p[2] && o.p[1] > p[1]);
       for (let i = 0; i < n; i++) {
         const o = -w + ((i + 0.5) * 2 * w) / n,
           d = (R() - 0.5) * 0.022,
-          hw = w / n - 0.0035 - R() * R() * 0.006,
-          top = h[1] - (R() < 0.25 ? R() * 0.012 : 0);
+          // Boards have shrunk apart, most of all in the sun-baked south gable: that is what throws blades of light into the loft.
+          sunny = alongX && p[2] > BARN.z && p[1] > 3.6,
+          shrunk = R() < (sunny ? 0.34 : 0.07) && p[1] > 2.4 ? 0.01 + R() * (sunny ? 0.022 : 0.012) : 0,
+          hw = w / n - 0.0035 - R() * R() * 0.006 - shrunk,
+          top = h[1] - (R() < 0.25 ? R() * 0.012 : 0) + (ends ? rise / 2 : 0);
         put(
           mat,
           [p[0] + (alongX ? o : d), p[1] - (h[1] - top), p[2] + (alongX ? d : o)],
@@ -95,21 +103,37 @@ export function createBuildings(map: GameMap, assets: Assets): Buildings {
             p[1] + R() * 3,
             p[2] + (alongX ? d : o) + Math.floor(R() * 8) * 0.2,
           ],
+          ends ? FLAG.barnRoof : 0,
         );
       }
       continue;
     }
     if (mat === 'siding') {
       // overlapping clapboards
-      const alongX = h[0] > h[2],
+      const alongX = runsAlongX(pc),
         n = Math.max(1, Math.round(h[1] / 0.08)),
         t = alongX ? h[2] : h[0],
         c = alongX ? HOUSE.z : HOUSE.x,
         s = Math.sign((alongX ? p[2] : p[0]) - c),
         out = Math.abs((alongX ? p[2] : p[0]) - c) > 2;
       if (out) {
-        put('plaster', p, alongX ? [h[0], h[1], t - 0.025] : [t - 0.025, h[1], h[2]], q, [pc.id]);
-        for (let i = 0; i < n; i++) {
+        // The top cell of each gable column grows past the roof line and is cut back to it in the shader.
+        const cut =
+            !alongX && !map.pieces.some(o => o.mat === mat && o.p[0] === p[0] && o.p[2] === p[2] && o.p[1] > p[1]),
+          grow = cut ? ((2 * h[2] * (HOUSE.ridge - HOUSE.eave)) / (HOUSE.l / 2) + 0.14) / 2 : 0,
+          flag = cut ? FLAG.houseRoof : 0,
+          rows = n + Math.ceil((2 * grow) / 0.16);
+        put(
+          'plaster',
+          [p[0], p[1] + grow, p[2]],
+          alongX ? [h[0], h[1], t - 0.025] : [t - 0.025, h[1] + grow, h[2]],
+          q,
+          [pc.id],
+          undefined,
+          undefined,
+          flag,
+        );
+        for (let i = 0; i < rows; i++) {
           const y = p[1] - h[1] + ((i + 0.5) * 2 * h[1]) / n,
             tilt = qAxis(alongX ? [1, 0, 0] : [0, 0, 1], (alongX ? -1 : 1) * s * 0.1),
             off = s * (t - 0.008);
@@ -121,6 +145,7 @@ export function createBuildings(map: GameMap, assets: Assets): Buildings {
             [pc.id],
             alongX ? 0 : 2,
             [p[0] + R() * 0.02, y + Math.floor(R() * 8) * 0.1875, p[2]],
+            flag,
           );
         }
         continue;
@@ -279,7 +304,7 @@ export function createBuildings(map: GameMap, assets: Assets): Buildings {
     }
     const ch: V3 = [x - 3.6, 0, z - 1.4],
       chp = at([x - 3.6, HOUSE.ridge - 0.9, z - 1.4], 0.4);
-    put('brick', [ch[0], HOUSE.ridge - 0.2, ch[2]], [0.36, 1.15, 0.36], QID, chp);
+    put('brick', [ch[0], HOUSE.ridge + 0.05, ch[2]], [0.36, 0.9, 0.36], QID, chp);
     put('concrete', [ch[0], HOUSE.ridge + 1, ch[2]], [0.43, 0.06, 0.43], QID, chp);
     put('beam', [ch[0], HOUSE.ridge + 1.07, ch[2]], [0.18, 0.03, 0.18], QID, chp);
     put('concrete', [x - 2.4, 0.035, Z1 + 0.5], [0.9, 0.035, 0.42]);
@@ -366,7 +391,7 @@ export function createBuildings(map: GameMap, assets: Assets): Buildings {
         put(
           'metalroof',
           [x + Math.sin(a) * (r + 0.135), y, z + Math.cos(a) * (r + 0.135)],
-          [Math.tan(Math.PI / 16) * (r + 0.14) + 0.004, 0.03, 0.012],
+          [Math.tan(Math.PI / 16) * (r + 0.14) + 0.004, 0.034, 0.016],
           qAxis([0, 1, 0], a),
           at([x + Math.sin(a) * r, y, z + Math.cos(a) * r], 0.02),
           0,
@@ -434,12 +459,34 @@ export function createBuildings(map: GameMap, assets: Assets): Buildings {
     put('beam', [z1.b[0] + 0.5, 0.8, z1.b[2]], [0.05, 1.15, 0.05], qAxis([0, 0, 1], 0.6));
     put('beam', [z1.a[0], z1.a[1] + 0.1, z1.a[2] - 0.45], [0.07, 0.07, 0.75]);
   }
+  const decor = createDecor(assets);
+  dressHouse(map, put, frame, decor);
+  {
+    const loft = map.pieces.filter(p => p.mat === 'floor' && p.group === 'barn' && p.q === QID);
+    for (const o of loft) {
+      const n = R() < 0.35 ? 2 : 1;
+      for (let i = 0; i < n; i++) {
+        const a = R() * 6.283;
+        decor.quad(
+          'straw',
+          [o.p[0] + (R() - 0.5) * 0.7, o.p[1] + o.h[1] + 0.003 + i * 0.002, o.p[2] + (R() - 0.5) * 0.3],
+          [0, 1, 0],
+          [Math.cos(a), 0, Math.sin(a)],
+          1.9 + R() * 0.5,
+          1.4 + R() * 0.3,
+          [o.id],
+        );
+      }
+    }
+  }
+  group.add(...decor.build());
   for (const b of batches.values()) b.touch();
   const dirty = new Set<BoxBatch>();
   return {
     group,
     looks,
     kill(id) {
+      decor.kill(id);
       for (const { b, i } of refs[id]) {
         b.half[i * 4] = b.half[i * 4 + 1] = b.half[i * 4 + 2] = 0;
         b.attrs[2].addUpdateRange(i * 4, 4);
@@ -447,6 +494,7 @@ export function createBuildings(map: GameMap, assets: Assets): Buildings {
       }
     },
     restore(dead) {
+      decor.restore(dead);
       for (let id = 0; id < refs.length; id++)
         for (const { b, i, h } of refs[id]) {
           b.half.set(h, i * 4);

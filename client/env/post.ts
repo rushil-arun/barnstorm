@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { N8AOPostPass } from 'n8ao';
 import { BloomEffect, Effect, EffectComposer, EffectPass, Pass, BlendFunction } from 'postprocessing';
-import { BARN } from '../../shared/map.ts';
+import { BARN, HOUSE } from '../../shared/map.ts';
 import { SKY_GLSL, U } from './lighting.ts';
 
 class WorldPass extends Pass {
@@ -68,6 +68,7 @@ class HazePass extends Pass {
         float j = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056,.00583715)))), acc = 0.0, dust = 0.0, prev = 0.0;
         for (int i=0;i<STEPS;i++){ float t = (float(i)+j)/float(STEPS); t = t*t*M; float dt = t-prev; prev = t; vec3 p = ro+rd*t;
           vec3 b = abs(p-vec3(${BARN.x}.0,3.6,${BARN.z}.0))-vec3(${(BARN.w / 2).toFixed(1)},4.2,${(BARN.l / 2).toFixed(1)}); float inside = smoothstep(.4,-.4,max(b.x,max(b.y,b.z)));
+          vec3 hb = abs(p-vec3(${HOUSE.x}.0,3.4,${HOUSE.z}.0))-vec3(${(HOUSE.w / 2).toFixed(1)},4.0,${(HOUSE.l / 2).toFixed(1)}); inside = max(inside, .8*smoothstep(.2,-.2,max(hb.x,max(hb.y,hb.z))));
           float den = mix(.0045*exp(-max(p.y,0.0)*.13), .030*(.55+.9*texture2D(uNoise,p.xz*.045+p.y*.06+uTime*.004).r), inside); acc += lit(p)*den*dt; dust += den*dt; }
         float c = dot(rd,uSunW), g = .72, ph = (1.0-g*g)/pow(1.0+g*g-2.0*g*c,1.5)*.0796 + .035;
         gl_FragColor = vec4(uSun*acc*ph, L);
