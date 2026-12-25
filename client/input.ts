@@ -2,6 +2,7 @@
 import { B } from '../shared/movement.ts';
 import { clamp } from '../shared/math.ts';
 import type { Settings } from './api.ts';
+import { Timers } from './timers.ts';
 const KEYS: Record<string, number> = {
   KeyW: B.FWD,
   ArrowUp: B.FWD,
@@ -38,11 +39,15 @@ export class Controls {
   private tapped = 0;
   private el: HTMLElement;
   private lastWheel = 0;
+  private free = false;
+  private wanted = false;
+  private timers = new Timers();
   constructor(el: HTMLElement, s: Settings) {
     this.el = el;
     this.settings = s;
     addEventListener('keydown', e => {
-      if (!this.locked) return;
+      if (!this.active) return;
+      if (e.code === 'Escape' && this.free) return this.release(); // with a real lock, the browser handles Esc
       if (e.code === 'Tab') this.tab = true;
       if (/^Digit[1-5]$/.test(e.code)) this.slot = +e.code[5] - 1;
       if (KEYS[e.code] || e.code === 'Tab') e.preventDefault();
@@ -56,7 +61,7 @@ export class Controls {
       if (e.code === 'Tab') this.tab = false;
     });
     addEventListener('mousedown', e => {
-      if (!this.locked) return;
+      if (!this.active) return;
       const b = e.button === 0 ? B.FIRE : e.button === 2 ? B.ADS : 0;
       this.mouse |= b;
       this.tapped |= b;
@@ -65,12 +70,12 @@ export class Controls {
       this.mouse &= ~(e.button === 0 ? B.FIRE : e.button === 2 ? B.ADS : 0);
     });
     addEventListener('contextmenu', e => {
-      if (e.target === el || this.locked) e.preventDefault();
+      if (e.target === el || this.active) e.preventDefault();
     });
     addEventListener(
       'wheel',
       e => {
-        if (!this.locked) return;
+        if (!this.active) return;
         const t = performance.now();
         if (t - this.lastWheel < 90 || Math.abs(e.deltaY) < 3) return;
         this.lastWheel = t;
@@ -80,11 +85,16 @@ export class Controls {
     );
     addEventListener('blur', () => this.clear());
     document.addEventListener('pointerlockchange', () => {
-      if (!this.locked) this.clear();
-      this.onLock(this.locked);
+      const locked = document.pointerLockElement === el;
+      if (locked) {
+        this.free = false;
+        el.style.cursor = '';
+      }
+      if (!this.active) this.clear();
+      this.onLock(this.active);
     });
     document.addEventListener('mousemove', e => {
-      if (!this.locked || Math.abs(e.movementX) > 600 || Math.abs(e.movementY) > 600) return; // Chrome sometimes reports a bogus jump on lock
+      if (!this.active || Math.abs(e.movementX) > 600 || Math.abs(e.movementY) > 600) return; // Chrome sometimes reports a bogus jump on lock
       this.look(e.movementX, e.movementY);
     });
   }
@@ -96,21 +106,48 @@ export class Controls {
     this.dx += mx * k;
     this.dy += my * k;
   }
-  get locked() {
-    return document.pointerLockElement === this.el;
+  /** True while the player is steering: the pointer is locked, or the browser refused and we follow the free cursor. */
+  get active() {
+    return this.free || document.pointerLockElement === this.el;
   }
+  /** Starts steering. Stays inactive only when the browser wants a fresh click first. */
   async lock() {
-    try {
-      await (this.el as unknown as { requestPointerLock(o?: object): Promise<void> }).requestPointerLock({
-        unadjustedMovement: true,
-      });
-    } catch {
+    if (this.active) return;
+    this.wanted = true;
+    let err = await this.request();
+    // Chrome refuses for about a second after Esc.
+    if (err === 'SecurityError') {
+      await this.timers.sleep(1300);
+      if (!this.wanted) return;
+      err = await this.request();
+    }
+    if (err && err !== 'NotAllowedError' && this.wanted && !this.active) this.setFree(true);
+  }
+  /** Stops steering, however it was started. */
+  release() {
+    this.wanted = false;
+    if (this.free) this.setFree(false);
+    document.exitPointerLock();
+  }
+  private async request(): Promise<string | null> {
+    const el = this.el as unknown as { requestPointerLock(o?: object): Promise<void> };
+    let err: string | null = null;
+    // Raw mouse input is not available on every system, so fall back to normal input.
+    for (const options of [{ unadjustedMovement: true }, undefined]) {
       try {
-        await this.el.requestPointerLock();
-      } catch {
-        /* needs a fresh click */
+        await el.requestPointerLock(options);
+        return null;
+      } catch (e) {
+        err = e instanceof DOMException ? e.name : 'Error';
       }
     }
+    return err;
+  }
+  private setFree(on: boolean) {
+    this.free = on;
+    this.el.style.cursor = on ? 'none' : '';
+    if (!on) this.clear();
+    this.onLock(on);
   }
   clear() {
     this.held.clear();

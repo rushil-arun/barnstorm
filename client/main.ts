@@ -50,7 +50,7 @@ function quit() {
   n?.close();
   game?.dispose();
   game = null;
-  document.exitPointerLock();
+  ctl.release();
   showcase();
   ui.menu();
 }
@@ -65,9 +65,9 @@ function onMsg(n: Net, m: ServerMsg) {
   } else {
     const was = game?.phase;
     game?.onMsg(m);
-    if (m.t === 'phase' && m.phase !== 'lobby' && was === 'lobby' && !ctl.locked)
+    if (m.t === 'phase' && m.phase !== 'lobby' && was === 'lobby' && !ctl.active)
       void ctl.lock().then(() => {
-        if (!ctl.locked) ui.paused(true);
+        if (!ctl.active) ui.paused(true);
       });
   }
 }
@@ -94,7 +94,7 @@ ctl.onLock = on => {
   if (game && game.phase !== 'lobby') ui.paused(!on && game.phase !== 'matchEnd');
 };
 canvas.addEventListener('click', () => {
-  if (game && game.phase !== 'lobby' && !ctl.locked) void ctl.lock();
+  if (game && game.phase !== 'lobby' && !ctl.active) void ctl.lock();
 });
 const renderer = new THREE.WebGLRenderer({
   canvas,

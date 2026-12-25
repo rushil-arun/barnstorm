@@ -19,6 +19,18 @@ const DEFAULTS: Settings = {
   invertY: false,
   showStats: false,
 };
+const FARM_NAMES = [
+  'Clover',
+  'Haywire',
+  'Barley',
+  'Rusty',
+  'Pitchfork',
+  'Thistle',
+  'Buckshot',
+  'Tumbleweed',
+  'Scarecrow',
+  'Juniper',
+];
 const PROP_NAMES: Record<string, string> = {
   crate: 'Crate',
   crate_small: 'Small crate',
@@ -116,21 +128,16 @@ export const createUI: CreateUI = (h: UIHandlers): UI => {
   const nameInput = () => {
     const i = el('input', 'text');
     i.maxLength = 16;
-    i.placeholder = 'Your name';
+    i.placeholder = 'Optional';
     i.autocomplete = 'off';
     i.spellcheck = false;
     i.setAttribute('aria-label', 'Your name');
     i.value = settings.name;
     return i;
   };
-  const takeName = (i: HTMLInputElement): string | null => {
-    const n = i.value.replace(/\s+/g, ' ').trim();
-    if (!n) {
-      i.classList.add('bad');
-      i.focus();
-      i.addEventListener('input', () => i.classList.remove('bad'), { once: true });
-      return null;
-    }
+  /** A blank name never blocks joining: it becomes a random farm name, which is then remembered. */
+  const takeName = (i: HTMLInputElement): string => {
+    const n = i.value.replace(/\s+/g, ' ').trim() || FARM_NAMES[Math.floor(Math.random() * FARM_NAMES.length)];
     settings.name = n;
     for (const x of [name1, name2, name3]) x.value = n;
     save();
@@ -173,8 +180,7 @@ export const createUI: CreateUI = (h: UIHandlers): UI => {
     modes.append(el('label', '', r, el('span', '', `${m}v${m}`)));
   }
   const go = (how: 'create' | 'quick' | 'practice') => {
-    const n = takeName(name1);
-    if (n) h.join(how, mode, n);
+    h.join(how, mode, takeName(name1));
   };
   const codeIn = el('input', 'text code');
   codeIn.maxLength = 4;
@@ -187,8 +193,7 @@ export const createUI: CreateUI = (h: UIHandlers): UI => {
     joinBtn.disabled = codeIn.value.length < 4;
   });
   const joinBtn = button('ghost', 'Join', () => {
-    const n = takeName(name1);
-    if (n && codeIn.value.length === 4) h.join('code', mode, n, codeIn.value);
+    if (codeIn.value.length === 4) h.join('code', mode, takeName(name1), codeIn.value);
   });
   joinBtn.disabled = true;
   codeIn.addEventListener('keydown', e => {
@@ -226,8 +231,7 @@ export const createUI: CreateUI = (h: UIHandlers): UI => {
   const name2 = nameInput(),
     invCode = el('b', 'bigcode');
   const joinInvite = button('primary', 'Join match', () => {
-    const n = takeName(name2);
-    if (n) h.join('code', mode, n, code);
+    h.join('code', mode, takeName(name2), code);
   });
   name2.addEventListener('keydown', e => {
     if (e.key === 'Enter') joinInvite.click();

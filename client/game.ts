@@ -421,7 +421,7 @@ export class Game {
         this.winner = m.winner;
         this.lastCount = -1;
         if (m.phase === 'lobby') {
-          document.exitPointerLock();
+          this.ctl.release();
           this.act.showView(false);
           this.ui.lobby(this.code, this.mode, [...this.roster.values()], this.id, this.botsOn);
         } else if (m.phase === 'matchEnd') {
