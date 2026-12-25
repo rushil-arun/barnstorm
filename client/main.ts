@@ -149,21 +149,22 @@ function loop(now: number) {
 }
 requestAnimationFrame(loop);
 // Test hook, used for automated playtests in development builds only.
-if (import.meta.env.DEV)
-  Object.assign(window, {
-    __bs: {
-      get game() {
-        return game;
-      },
-      get net() {
-        return net;
-      },
-      env,
-      act,
-      ctl,
-      ui,
-      map,
-      renderer,
-      join,
+if (import.meta.env.DEV) {
+  const { Driver } = await import('./dev/drive.ts');
+  const bs = {
+    get game() {
+      return game;
     },
-  });
+    get net() {
+      return net;
+    },
+    env,
+    act,
+    ctl,
+    ui,
+    map,
+    renderer,
+    join,
+  };
+  Object.assign(window, { __bs: Object.assign(bs, { drive: new Driver(bs) }) });
+}

@@ -526,13 +526,8 @@ export const createUI: CreateUI = (h: UIHandlers): UI => {
     ammoBox = el('div', 'ammo', wName, el('div', 'count', ammoN, ammoR), el('ol', 'slots', ...slots));
   const heldName = el('span'),
     heldBar = el('i'),
-    heldBox = el(
-      'div',
-      'held',
-      el('div', 'hrow', icon('prop'), heldName),
-      el('div', 'hbar', heldBar),
-      el('small', '', 'Click to throw   F to place   Q to put down'),
-    );
+    heldKeys = el('small'),
+    heldBox = el('div', 'held', el('div', 'hrow', icon('prop'), heldName), el('div', 'hbar', heldBar), heldKeys);
   const promptKey = el('kbd'),
     promptTxt = el('span'),
     prompt = el('div', 'prompt', promptKey, promptTxt),
@@ -793,7 +788,13 @@ export const createUI: CreateUI = (h: UIHandlers): UI => {
       }
       if (live.is('held', s.held)) {
         heldBox.classList.toggle('on', !!s.held);
-        if (s.held) heldName.textContent = PROP_NAMES[s.held] ?? s.held;
+        if (s.held) {
+          heldName.textContent = PROP_NAMES[s.held] ?? s.held;
+          heldKeys.textContent =
+            s.held === 'bomb'
+              ? 'Click to arm and throw   F to plant   Q to put down'
+              : `Click to throw   F to ${s.held === 'ladder' ? 'stand it up' : 'place'}   Q to put down`;
+        }
       }
       if (s.held) live.css(heldBar, 'transform', 'hhp', `scaleX(${Math.max(0, Math.min(1, s.heldHp)).toFixed(2)})`);
       if (live.is('spec', s.spectating)) {

@@ -785,10 +785,7 @@ export class Game {
     let prompt: string | null = null;
     if (this.alive) {
       if (this.held)
-        prompt =
-          this.held === 'bomb'
-            ? 'LMB  Throw armed     F  Plant     Q  Drop'
-            : `LMB  Throw     F  ${this.held === 'ladder' ? 'Stand up' : 'Place'}     Q  Drop`;
+        prompt = null; // the carry panel lists these controls
       else if (this.move.zip >= 0) prompt = 'SPACE  Let go';
       else if (zip) prompt = 'E  Ride zip line';
       else if (aim !== null) prompt = `E  Pick up ${LABEL[this.props.get(aim)!.state.kind]}`;
