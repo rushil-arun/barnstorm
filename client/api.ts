@@ -15,7 +15,9 @@ export interface Assets {
   model(name: string): THREE.Group;               // fresh clone sharing geometry/materials, e.g. 'grass_medium_01'
   prop(kind: PropKind): THREE.Group;              // centred on its collision box, exactly fits PROPS[kind].h, max 2 draw calls
   gltf(name: string): { scene: THREE.Group; animations: THREE.AnimationClip[] }; // 'soldier' (skinned: clone with SkeletonUtils)
-  hdr: THREE.DataTexture;                         // equirect sky
+  hdr: THREE.DataTexture;                         // equirect sky, 1k HDR: use for lighting
+  /** Sharp 4k visible sky, 8-bit with range compression. Decode a sample e: r = pow(e, 2.2); colour = r / (1.0 - r); same units as `hdr`. */
+  sky: THREE.Texture;
 }
 export type LoadAssets = (renderer: THREE.WebGLRenderer, onProgress: (f: number, label: string) => void) => Promise<Assets>;
 

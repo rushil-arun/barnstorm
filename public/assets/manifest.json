@@ -1,0 +1,1333 @@
+{
+ "textures": [
+  "box_profile_metal_sheet",
+  "brown_mud_leaves_01",
+  "brown_planks_03",
+  "concrete_floor_worn_001",
+  "corrugated_iron_02",
+  "grey_roof_tiles_02",
+  "hessian_230",
+  "leafy_grass",
+  "old_wood_floor",
+  "red_brick_03",
+  "reed_roof_04",
+  "rocky_trail",
+  "rusty_metal_02",
+  "stone_wall",
+  "weathered_planks",
+  "white_plaster_02",
+  "worn_corrugated_iron",
+  "worn_planks"
+ ],
+ "models": {
+  "Barrel_01": [
+   {
+    "name": "Barrel_01",
+    "tris": 1499,
+    "prims": 1,
+    "min": [
+     -0.282,
+     -0.007,
+     -0.282
+    ],
+    "max": [
+     0.281,
+     0.873,
+     0.281
+    ]
+   }
+  ],
+  "Lantern_01": [
+   {
+    "name": "Lantern_01",
+    "tris": 2694,
+    "prims": 1,
+    "min": [
+     -0.061,
+     0,
+     -0.048
+    ],
+    "max": [
+     0.06,
+     0.294,
+     0.048
+    ]
+   },
+   {
+    "name": "Lantern_01_glass",
+    "tris": 312,
+    "prims": 1,
+    "min": [
+     -0.034,
+     0.061,
+     -0.035
+    ],
+    "max": [
+     0.035,
+     0.13,
+     0.034
+    ]
+   }
+  ],
+  "WoodenChair_01": [
+   {
+    "name": "WoodenChair_01",
+    "tris": 3000,
+    "prims": 1,
+    "min": [
+     -0.344,
+     -0.001,
+     -0.367
+    ],
+    "max": [
+     0.344,
+     2.272,
+     0.288
+    ]
+   }
+  ],
+  "barrel_03": [
+   {
+    "name": "barrel_03",
+    "tris": 1473,
+    "prims": 1,
+    "min": [
+     -0.317,
+     0,
+     -0.319
+    ],
+    "max": [
+     0.317,
+     0.93,
+     0.319
+    ]
+   }
+  ],
+  "bolt_action_rifle_7_62": [
+   {
+    "name": "bolt_action_rifle_7_62_scope",
+    "tris": 4763,
+    "prims": 2,
+    "min": [
+     -0.029,
+     -0.06,
+     -0.013
+    ],
+    "max": [
+     0.021,
+     0.048,
+     0.025
+    ]
+   },
+   {
+    "name": "bolt_action_rifle_7_62_wrap",
+    "tris": 1285,
+    "prims": 1,
+    "min": [
+     -0.116,
+     -0.07,
+     -0.02
+    ],
+    "max": [
+     0.11,
+     0.044,
+     0.021
+    ]
+   },
+   {
+    "name": "bolt_action_rifle_7_62",
+    "tris": 5353,
+    "prims": 1,
+    "min": [
+     -0.071,
+     -0.049,
+     -0.021
+    ],
+    "max": [
+     1.16,
+     0.133,
+     0.021
+    ]
+   },
+   {
+    "name": "bolt_action_rifle_7_62_bolt_b",
+    "tris": 761,
+    "prims": 1,
+    "min": [
+     -0.086,
+     -0.011,
+     -0.009
+    ],
+    "max": [
+     0.058,
+     0.014,
+     0.014
+    ]
+   },
+   {
+    "name": "bolt_action_rifle_7_62_bolt_a",
+    "tris": 1334,
+    "prims": 1,
+    "min": [
+     -0.038,
+     -0.036,
+     -0.01
+    ],
+    "max": [
+     0.085,
+     0.008,
+     0.04
+    ]
+   },
+   {
+    "name": "bolt_action_rifle_7_62_bullet_54mm",
+    "tris": 434,
+    "prims": 1,
+    "min": [
+     -0.038,
+     -0.007,
+     -0.007
+    ],
+    "max": [
+     0.038,
+     0.007,
+     0.007
+    ]
+   },
+   {
+    "name": "bolt_action_rifle_7_62_trigger",
+    "tris": 102,
+    "prims": 1,
+    "min": [
+     0.268,
+     0.03,
+     -0.004
+    ],
+    "max": [
+     0.283,
+     0.069,
+     0.004
+    ]
+   }
+  ],
+  "boulder_01": [
+   {
+    "name": "boulder_01",
+    "tris": 3000,
+    "prims": 1,
+    "min": [
+     -0.746,
+     -0.073,
+     -0.944
+    ],
+    "max": [
+     0.523,
+     0.93,
+     0.878
+    ]
+   }
+  ],
+  "cardboard_box_01": [
+   {
+    "name": "cardboard_box_01",
+    "tris": 1800,
+    "prims": 1,
+    "min": [
+     -0.192,
+     -0.183,
+     -0.225
+    ],
+    "max": [
+     0.194,
+     0.158,
+     0.291
+    ]
+   }
+  ],
+  "covered_car": [
+   {
+    "name": "covered_car_wheel_01",
+    "tris": 6496,
+    "prims": 1,
+    "min": [
+     -0.847,
+     0.005,
+     -2.166
+    ],
+    "max": [
+     0.941,
+     1.411,
+     2.209
+    ]
+   }
+  ],
+  "dead_tree_trunk": [
+   {
+    "name": "dead_tree_trunk",
+    "tris": 3000,
+    "prims": 1,
+    "min": [
+     -1.539,
+     -0.027,
+     -0.171
+    ],
+    "max": [
+     1.511,
+     0.26,
+     0.106
+    ]
+   }
+  ],
+  "grass_medium_01": [
+   {
+    "name": "grass_medium_01_small_a_LOD0",
+    "tris": 833,
+    "prims": 1,
+    "min": [
+     -0.08,
+     -0.002,
+     -0.083
+    ],
+    "max": [
+     0.105,
+     0.138,
+     0.08
+    ]
+   },
+   {
+    "name": "grass_medium_01_large_b_LOD0",
+    "tris": 4626,
+    "prims": 1,
+    "min": [
+     -0.146,
+     -0.026,
+     -0.134
+    ],
+    "max": [
+     0.138,
+     0.144,
+     0.142
+    ]
+   },
+   {
+    "name": "grass_medium_01_mid_b_LOD0",
+    "tris": 1257,
+    "prims": 1,
+    "min": [
+     -0.076,
+     -0.003,
+     -0.088
+    ],
+    "max": [
+     0.111,
+     0.174,
+     0.113
+    ]
+   },
+   {
+    "name": "grass_medium_01_tall_b_LOD0",
+    "tris": 310,
+    "prims": 1,
+    "min": [
+     -0.084,
+     -0.002,
+     -0.06
+    ],
+    "max": [
+     0.066,
+     0.284,
+     0.074
+    ]
+   },
+   {
+    "name": "grass_medium_01_tall_a_LOD0",
+    "tris": 290,
+    "prims": 1,
+    "min": [
+     -0.08,
+     -0.006,
+     -0.075
+    ],
+    "max": [
+     0.081,
+     0.317,
+     0.084
+    ]
+   },
+   {
+    "name": "grass_medium_01_tall_c_LOD0",
+    "tris": 340,
+    "prims": 1,
+    "min": [
+     -0.067,
+     -0.006,
+     -0.051
+    ],
+    "max": [
+     0.086,
+     0.231,
+     0.078
+    ]
+   },
+   {
+    "name": "grass_medium_01_small_b_LOD0",
+    "tris": 653,
+    "prims": 1,
+    "min": [
+     -0.092,
+     -0.008,
+     -0.098
+    ],
+    "max": [
+     0.074,
+     0.092,
+     0.092
+    ]
+   },
+   {
+    "name": "grass_medium_01_mid_c_LOD0",
+    "tris": 1466,
+    "prims": 1,
+    "min": [
+     -0.08,
+     -0.021,
+     -0.108
+    ],
+    "max": [
+     0.112,
+     0.123,
+     0.095
+    ]
+   },
+   {
+    "name": "grass_medium_01_mid_a_LOD0",
+    "tris": 2287,
+    "prims": 1,
+    "min": [
+     -0.112,
+     -0.023,
+     -0.112
+    ],
+    "max": [
+     0.104,
+     0.195,
+     0.109
+    ]
+   },
+   {
+    "name": "grass_medium_01_large_a_LOD0",
+    "tris": 6422,
+    "prims": 1,
+    "min": [
+     -0.153,
+     -0.008,
+     -0.158
+    ],
+    "max": [
+     0.164,
+     0.139,
+     0.169
+    ]
+   },
+   {
+    "name": "grass_medium_01_large_c_LOD0",
+    "tris": 5945,
+    "prims": 1,
+    "min": [
+     -0.145,
+     -0.021,
+     -0.135
+    ],
+    "max": [
+     0.134,
+     0.121,
+     0.12
+    ]
+   },
+   {
+    "name": "grass_medium_01_tiny_c_LOD0",
+    "tris": 40,
+    "prims": 1,
+    "min": [
+     -0.002,
+     -0.002,
+     -0.001
+    ],
+    "max": [
+     0.014,
+     0.081,
+     0.028
+    ]
+   },
+   {
+    "name": "grass_medium_01_tiny_a_LOD0",
+    "tris": 79,
+    "prims": 1,
+    "min": [
+     -0.023,
+     -0.003,
+     -0.051
+    ],
+    "max": [
+     0.044,
+     0.11,
+     0.023
+    ]
+   },
+   {
+    "name": "grass_medium_01_tiny_b_LOD0",
+    "tris": 28,
+    "prims": 1,
+    "min": [
+     -0.004,
+     -0.002,
+     -0.034
+    ],
+    "max": [
+     0.019,
+     0.058,
+     0
+    ]
+   },
+   {
+    "name": "grass_medium_01_tiny_d_LOD0",
+    "tris": 32,
+    "prims": 1,
+    "min": [
+     -0.001,
+     -0.003,
+     -0.054
+    ],
+    "max": [
+     0.042,
+     0.045,
+     0.034
+    ]
+   },
+   {
+    "name": "grass_medium_01_tiny_e_LOD0",
+    "tris": 62,
+    "prims": 1,
+    "min": [
+     -0.027,
+     -0.005,
+     -0.022
+    ],
+    "max": [
+     0.059,
+     0.045,
+     0.052
+    ]
+   },
+   {
+    "name": "grass_medium_01_tiny_f_LOD0",
+    "tris": 60,
+    "prims": 1,
+    "min": [
+     -0.003,
+     -0.003,
+     -0.046
+    ],
+    "max": [
+     0.052,
+     0.044,
+     0.023
+    ]
+   }
+  ],
+  "grass_medium_02": [
+   {
+    "name": "grass_medium_02_a",
+    "tris": 714,
+    "prims": 1,
+    "min": [
+     -0.056,
+     -0.003,
+     -0.057
+    ],
+    "max": [
+     0.064,
+     0.154,
+     0.063
+    ]
+   },
+   {
+    "name": "grass_medium_02_b",
+    "tris": 1760,
+    "prims": 1,
+    "min": [
+     -0.06,
+     -0.004,
+     -0.105
+    ],
+    "max": [
+     0.119,
+     0.176,
+     0.094
+    ]
+   },
+   {
+    "name": "grass_medium_02_c",
+    "tris": 1215,
+    "prims": 1,
+    "min": [
+     -0.139,
+     -0.006,
+     -0.161
+    ],
+    "max": [
+     0.123,
+     0.226,
+     0.089
+    ]
+   },
+   {
+    "name": "grass_medium_02_d",
+    "tris": 2489,
+    "prims": 1,
+    "min": [
+     -0.181,
+     -0.005,
+     -0.154
+    ],
+    "max": [
+     0.136,
+     0.255,
+     0.208
+    ]
+   },
+   {
+    "name": "grass_medium_02_e",
+    "tris": 1664,
+    "prims": 1,
+    "min": [
+     -0.213,
+     -0.003,
+     -0.175
+    ],
+    "max": [
+     0.142,
+     0.4,
+     0.258
+    ]
+   }
+  ],
+  "hatchet": [
+   {
+    "name": "hatchet",
+    "tris": 4000,
+    "prims": 1,
+    "min": [
+     -0.013,
+     -0.062,
+     -0.027
+    ],
+    "max": [
+     0.013,
+     0.227,
+     0.077
+    ]
+   }
+  ],
+  "island_tree_02": [
+   {
+    "name": "island_tree_02_LOD0",
+    "tris": 24152,
+    "prims": 3,
+    "min": [
+     -2.052,
+     -0.011,
+     -1.068
+    ],
+    "max": [
+     2.061,
+     3.385,
+     2.969
+    ]
+   },
+   {
+    "name": "island_tree_02_LOD1",
+    "tris": 5982,
+    "prims": 3,
+    "min": [
+     -1.865,
+     -0.009,
+     -1.119
+    ],
+    "max": [
+     1.997,
+     3.412,
+     2.973
+    ]
+   }
+  ],
+  "ladder_sectioned_01": [
+   {
+    "name": "ladder_section_02",
+    "tris": 801,
+    "prims": 1,
+    "min": [
+     -0.122,
+     0.012,
+     -0.056
+    ],
+    "max": [
+     0.181,
+     2.132,
+     0.042
+    ]
+   }
+  ],
+  "metal_jerrycan": [
+   {
+    "name": "metal_jerrycan",
+    "tris": 2799,
+    "prims": 1,
+    "min": [
+     -0.17,
+     0,
+     -0.089
+    ],
+    "max": [
+     0.18,
+     0.455,
+     0.083
+    ]
+   }
+  ],
+  "nettle_plant": [
+   {
+    "name": "nettle_plant_medium_a_LOD0",
+    "tris": 1694,
+    "prims": 1,
+    "min": [
+     -0.028,
+     -0.002,
+     -0.047
+    ],
+    "max": [
+     0.049,
+     0.13,
+     0.042
+    ]
+   },
+   {
+    "name": "nettle_plant_medium_b_LOD0",
+    "tris": 1627,
+    "prims": 1,
+    "min": [
+     -0.02,
+     -0.002,
+     -0.033
+    ],
+    "max": [
+     0.046,
+     0.103,
+     0.033
+    ]
+   },
+   {
+    "name": "nettle_plant_small_a_LOD0",
+    "tris": 1032,
+    "prims": 1,
+    "min": [
+     -0.031,
+     -0.001,
+     -0.022
+    ],
+    "max": [
+     0.033,
+     0.061,
+     0.021
+    ]
+   },
+   {
+    "name": "nettle_plant_small_b_LOD0",
+    "tris": 311,
+    "prims": 1,
+    "min": [
+     -0.03,
+     -0.001,
+     -0.018
+    ],
+    "max": [
+     0.03,
+     0.021,
+     0.02
+    ]
+   },
+   {
+    "name": "nettle_plant_tall_a_LOD0",
+    "tris": 2006,
+    "prims": 1,
+    "min": [
+     -0.053,
+     -0.004,
+     -0.046
+    ],
+    "max": [
+     0.051,
+     0.213,
+     0.044
+    ]
+   },
+   {
+    "name": "nettle_plant_tall_b_LOD0",
+    "tris": 2323,
+    "prims": 1,
+    "min": [
+     -0.041,
+     -0.006,
+     -0.049
+    ],
+    "max": [
+     0.041,
+     0.187,
+     0.046
+    ]
+   }
+  ],
+  "old_military_crate": [
+   {
+    "name": "old_military_crate_lid_a",
+    "tris": 2997,
+    "prims": 1,
+    "min": [
+     -0.91,
+     0,
+     -0.229
+    ],
+    "max": [
+     -0.098,
+     0.301,
+     0.309
+    ]
+   }
+  ],
+  "old_tyre": [
+   {
+    "name": "old_tyre",
+    "tris": 1600,
+    "prims": 1,
+    "min": [
+     -0.3,
+     -0.3,
+     -0.083
+    ],
+    "max": [
+     0.3,
+     0.3,
+     0.082
+    ]
+   }
+  ],
+  "plastic_crate_02": [
+   {
+    "name": "plastic_crate_02",
+    "tris": 2600,
+    "prims": 1,
+    "min": [
+     -0.253,
+     0,
+     -0.203
+    ],
+    "max": [
+     0.253,
+     0.254,
+     0.203
+    ]
+   }
+  ],
+  "propane_tank": [
+   {
+    "name": "propane_tank",
+    "tris": 2399,
+    "prims": 1,
+    "min": [
+     -0.169,
+     0,
+     -0.169
+    ],
+    "max": [
+     0.169,
+     0.553,
+     0.169
+    ]
+   }
+  ],
+  "searsia_lucida": [
+   {
+    "name": "searsia_lucida_a_LOD0",
+    "tris": 3778,
+    "prims": 2,
+    "min": [
+     -0.84,
+     -0.024,
+     -0.789
+    ],
+    "max": [
+     0.977,
+     2.309,
+     1.124
+    ]
+   },
+   {
+    "name": "searsia_lucida_b_LOD0",
+    "tris": 3750,
+    "prims": 2,
+    "min": [
+     -0.737,
+     -0.018,
+     -0.885
+    ],
+    "max": [
+     0.744,
+     1.965,
+     0.666
+    ]
+   },
+   {
+    "name": "searsia_lucida_c_LOD0",
+    "tris": 3944,
+    "prims": 2,
+    "min": [
+     -0.818,
+     -0.021,
+     -0.647
+    ],
+    "max": [
+     0.692,
+     1.677,
+     0.625
+    ]
+   },
+   {
+    "name": "searsia_lucida_d_LOD0",
+    "tris": 3966,
+    "prims": 2,
+    "min": [
+     -0.595,
+     -0.014,
+     -0.414
+    ],
+    "max": [
+     0.519,
+     1.427,
+     0.546
+    ]
+   },
+   {
+    "name": "searsia_lucida_e_LOD0",
+    "tris": 3774,
+    "prims": 2,
+    "min": [
+     -0.515,
+     -0.014,
+     -0.359
+    ],
+    "max": [
+     0.521,
+     1.008,
+     0.35
+    ]
+   },
+   {
+    "name": "searsia_lucida_f_LOD0",
+    "tris": 1618,
+    "prims": 2,
+    "min": [
+     -0.34,
+     -0.006,
+     -0.276
+    ],
+    "max": [
+     0.334,
+     0.725,
+     0.217
+    ]
+   },
+   {
+    "name": "searsia_lucida_g_LOD0",
+    "tris": 1478,
+    "prims": 2,
+    "min": [
+     -0.209,
+     -0.006,
+     -0.154
+    ],
+    "max": [
+     0.176,
+     0.783,
+     0.175
+    ]
+   }
+  ],
+  "service_pistol": [
+   {
+    "name": "service_pistol_pistol_a",
+    "tris": 1902,
+    "prims": 1,
+    "min": [
+     -0.047,
+     -0.051,
+     -0.016
+    ],
+    "max": [
+     0.174,
+     0.078,
+     0.016
+    ]
+   },
+   {
+    "name": "service_pistol_slide_a",
+    "tris": 802,
+    "prims": 1,
+    "min": [
+     -0.066,
+     -0.015,
+     -0.016
+    ],
+    "max": [
+     0.076,
+     0.018,
+     0.013
+    ]
+   },
+   {
+    "name": "service_pistol_magazine_loaded",
+    "tris": 3300,
+    "prims": 1,
+    "min": [
+     -0.028,
+     -0.052,
+     -0.009
+    ],
+    "max": [
+     0.029,
+     0.055,
+     0.009
+    ]
+   },
+   {
+    "name": "service_pistol_hammer_a",
+    "tris": 170,
+    "prims": 1,
+    "min": [
+     -0.012,
+     -0.001,
+     -0.002
+    ],
+    "max": [
+     0.005,
+     0.014,
+     0.002
+    ]
+   },
+   {
+    "name": "service_pistol_trigger_a",
+    "tris": 100,
+    "prims": 1,
+    "min": [
+     -0.008,
+     -0.027,
+     -0.004
+    ],
+    "max": [
+     0.011,
+     0.008,
+     0.003
+    ]
+   }
+  ],
+  "shrub_04": [
+   {
+    "name": "shrub_04",
+    "tris": 4825,
+    "prims": 1,
+    "min": [
+     -0.535,
+     -0.006,
+     -0.075
+    ],
+    "max": [
+     0.049,
+     0.213,
+     0.071
+    ]
+   }
+  ],
+  "soldier": [
+   {
+    "name": "vanguard_Mesh",
+    "tris": 11186,
+    "prims": 1,
+    "min": [
+     -92.388,
+     -22.482,
+     -0.037
+    ],
+    "max": [
+     92.407,
+     21.904,
+     183.183
+    ]
+   },
+   {
+    "name": "vanguard_visor",
+    "tris": 190,
+    "prims": 1,
+    "min": [
+     -5.795,
+     4.953,
+     161.534
+    ],
+    "max": [
+     5.782,
+     10.784,
+     173.774
+    ]
+   }
+  ],
+  "stick_grenade": [
+   {
+    "name": "stick_grenade",
+    "tris": 2499,
+    "prims": 1,
+    "min": [
+     -0.042,
+     -0.16,
+     -0.043
+    ],
+    "max": [
+     0.039,
+     0.219,
+     0.039
+    ]
+   }
+  ],
+  "tree_small_02": [
+   {
+    "name": "tree_small_02_LOD0",
+    "tris": 24707,
+    "prims": 3,
+    "min": [
+     -1.329,
+     -0.024,
+     -1.391
+    ],
+    "max": [
+     1.61,
+     4.563,
+     2.919
+    ]
+   },
+   {
+    "name": "tree_small_02_LOD1",
+    "tris": 5962,
+    "prims": 3,
+    "min": [
+     -1.433,
+     -0.022,
+     -1.428
+    ],
+    "max": [
+     1.726,
+     4.651,
+     2.973
+    ]
+   }
+  ],
+  "tree_stump_01": [
+   {
+    "name": "tree_stump_01",
+    "tris": 2997,
+    "prims": 1,
+    "min": [
+     -0.784,
+     -0.193,
+     -0.759
+    ],
+    "max": [
+     0.641,
+     0.378,
+     0.83
+    ]
+   }
+  ],
+  "wine_barrel_01": [
+   {
+    "name": "wine_barrel_01_Lid",
+    "tris": 2701,
+    "prims": 1,
+    "min": [
+     -0.37,
+     0.002,
+     -0.37
+    ],
+    "max": [
+     0.37,
+     0.871,
+     0.384
+    ]
+   }
+  ],
+  "wooden_bucket_01": [
+   {
+    "name": "wooden_bucket_01",
+    "tris": 1997,
+    "prims": 1,
+    "min": [
+     -0.184,
+     0,
+     -0.17
+    ],
+    "max": [
+     0.183,
+     0.349,
+     0.219
+    ]
+   }
+  ],
+  "wooden_crate_01": [
+   {
+    "name": "wooden_crate_01_lid",
+    "tris": 2596,
+    "prims": 1,
+    "min": [
+     -0.412,
+     -0.008,
+     -0.195
+    ],
+    "max": [
+     0.412,
+     0.342,
+     0.212
+    ]
+   }
+  ],
+  "wooden_crate_02": [
+   {
+    "name": "wooden_crate_02_crate",
+    "tris": 2798,
+    "prims": 1,
+    "min": [
+     -0.265,
+     -0.01,
+     -0.583
+    ],
+    "max": [
+     0.265,
+     0.454,
+     0.583
+    ]
+   }
+  ],
+  "wooden_ladder": [
+   {
+    "name": "wooden_ladder_supports",
+    "tris": 2798,
+    "prims": 1,
+    "min": [
+     -0.485,
+     0,
+     -0.25
+    ],
+    "max": [
+     0.474,
+     1.335,
+     0.25
+    ]
+   }
+  ]
+ },
+ "bytes": {
+  "tex/box_profile_metal_sheet_arm.webp": 38176,
+  "tex/box_profile_metal_sheet_diff.webp": 13632,
+  "tex/box_profile_metal_sheet_nor.webp": 70146,
+  "tex/brown_mud_leaves_01_arm.webp": 171418,
+  "tex/brown_mud_leaves_01_diff.webp": 412544,
+  "tex/brown_mud_leaves_01_nor.webp": 741002,
+  "tex/brown_planks_03_arm.webp": 50110,
+  "tex/brown_planks_03_diff.webp": 254234,
+  "tex/brown_planks_03_nor.webp": 220808,
+  "tex/concrete_floor_worn_001_arm.webp": 59180,
+  "tex/concrete_floor_worn_001_diff.webp": 55722,
+  "tex/concrete_floor_worn_001_nor.webp": 175596,
+  "tex/corrugated_iron_02_arm.webp": 140174,
+  "tex/corrugated_iron_02_diff.webp": 56624,
+  "tex/corrugated_iron_02_nor.webp": 33038,
+  "tex/grey_roof_tiles_02_arm.webp": 101402,
+  "tex/grey_roof_tiles_02_diff.webp": 135890,
+  "tex/grey_roof_tiles_02_nor.webp": 316870,
+  "tex/hessian_230_arm.webp": 299944,
+  "tex/hessian_230_diff.webp": 336192,
+  "tex/hessian_230_nor.webp": 442182,
+  "tex/leafy_grass_arm.webp": 797052,
+  "tex/leafy_grass_diff.webp": 1535604,
+  "tex/leafy_grass_nor.webp": 2336060,
+  "tex/old_wood_floor_arm.webp": 47664,
+  "tex/old_wood_floor_diff.webp": 148130,
+  "tex/old_wood_floor_nor.webp": 217536,
+  "tex/red_brick_03_arm.webp": 294928,
+  "tex/red_brick_03_diff.webp": 1462552,
+  "tex/red_brick_03_nor.webp": 1326738,
+  "tex/reed_roof_04_arm.webp": 227640,
+  "tex/reed_roof_04_diff.webp": 427402,
+  "tex/reed_roof_04_nor.webp": 664248,
+  "tex/rocky_trail_arm.webp": 720706,
+  "tex/rocky_trail_diff.webp": 1283626,
+  "tex/rocky_trail_nor.webp": 2041392,
+  "tex/rusty_metal_02_arm.webp": 88132,
+  "tex/rusty_metal_02_diff.webp": 174380,
+  "tex/rusty_metal_02_nor.webp": 186996,
+  "tex/stone_wall_arm.webp": 64588,
+  "tex/stone_wall_diff.webp": 207366,
+  "tex/stone_wall_nor.webp": 530800,
+  "tex/weathered_planks_arm.webp": 103790,
+  "tex/weathered_planks_diff.webp": 287048,
+  "tex/weathered_planks_nor.webp": 641122,
+  "tex/white_plaster_02_arm.webp": 133332,
+  "tex/white_plaster_02_diff.webp": 298200,
+  "tex/white_plaster_02_nor.webp": 392394,
+  "tex/worn_corrugated_iron_arm.webp": 78388,
+  "tex/worn_corrugated_iron_diff.webp": 214034,
+  "tex/worn_corrugated_iron_nor.webp": 426690,
+  "tex/worn_planks_arm.webp": 164716,
+  "tex/worn_planks_diff.webp": 263118,
+  "tex/worn_planks_nor.webp": 71050,
+  "model/Barrel_01.glb": 427208,
+  "model/Lantern_01.glb": 156252,
+  "model/WoodenChair_01.glb": 373092,
+  "model/barrel_03.glb": 331348,
+  "model/bolt_action_rifle_7_62.glb": 1468868,
+  "model/boulder_01.glb": 880960,
+  "model/cardboard_box_01.glb": 320060,
+  "model/covered_car.glb": 376752,
+  "model/dead_tree_trunk.glb": 622756,
+  "model/grass_medium_01.glb": 949820,
+  "model/grass_medium_02.glb": 222980,
+  "model/hatchet.glb": 321800,
+  "model/island_tree_02.glb": 1919712,
+  "model/ladder_sectioned_01.glb": 239596,
+  "model/metal_jerrycan.glb": 601576,
+  "model/nettle_plant.glb": 445688,
+  "model/old_military_crate.glb": 409168,
+  "model/old_tyre.glb": 445292,
+  "model/plastic_crate_02.glb": 278540,
+  "model/propane_tank.glb": 328280,
+  "model/searsia_lucida.glb": 1074876,
+  "model/service_pistol.glb": 537636,
+  "model/shrub_04.glb": 264188,
+  "model/soldier.glb": 726516,
+  "model/stick_grenade.glb": 384608,
+  "model/tree_small_02.glb": 1989472,
+  "model/tree_stump_01.glb": 866760,
+  "model/wine_barrel_01.glb": 357624,
+  "model/wooden_bucket_01.glb": 382856,
+  "model/wooden_crate_01.glb": 359120,
+  "model/wooden_crate_02.glb": 373712,
+  "model/wooden_ladder.glb": 544652,
+  "hdr/sky.hdr": 1500237,
+  "hdr/sky.webp": 1846574
+ }
+}
