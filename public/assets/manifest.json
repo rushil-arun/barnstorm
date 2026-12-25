@@ -69,23 +69,6 @@
     ]
    }
   ],
-  "WoodenChair_01": [
-   {
-    "name": "WoodenChair_01",
-    "tris": 3000,
-    "prims": 1,
-    "min": [
-     -0.344,
-     -0.001,
-     -0.367
-    ],
-    "max": [
-     0.344,
-     2.272,
-     0.288
-    ]
-   }
-  ],
   "barrel_03": [
    {
     "name": "barrel_03",
@@ -1297,7 +1280,6 @@
   "tex/worn_planks_nor.webp": 71050,
   "model/Barrel_01.glb": 427208,
   "model/Lantern_01.glb": 156252,
-  "model/WoodenChair_01.glb": 373092,
   "model/barrel_03.glb": 331348,
   "model/bolt_action_rifle_7_62.glb": 1468868,
   "model/boulder_01.glb": 880960,
@@ -1318,7 +1300,7 @@
   "model/searsia_lucida.glb": 1074876,
   "model/service_pistol.glb": 537636,
   "model/shrub_04.glb": 264188,
-  "model/soldier.glb": 726516,
+  "model/soldier.glb": 1049028,
   "model/stick_grenade.glb": 384608,
   "model/tree_small_02.glb": 1989472,
   "model/tree_stump_01.glb": 866760,

@@ -229,7 +229,7 @@ async function alphaFix(doc, tex, prims, key = true) {
     )
     .setMimeType('image/png');
 }
-async function save(doc, name, { size = 1024, q = 82, noJoin = false } = {}) {
+async function save(doc, name, { size = 1024, q = 82, noJoin = false, pack = true } = {}) {
   const root = doc.getRoot();
   for (const m of root.listMaterials()) {
     // ARM: R is ambient occlusion
@@ -280,15 +280,16 @@ async function save(doc, name, { size = 1024, q = 82, noJoin = false } = {}) {
         max: mx.map(r3),
       };
     });
-  await doc.transform(
-    meshopt({
-      encoder: MeshoptEncoder,
-      level: 'medium',
-      quantizePosition: 14,
-      quantizeNormal: 10,
-      quantizeTexcoord: 14,
-    }),
-  );
+  if (pack)
+    await doc.transform(
+      meshopt({
+        encoder: MeshoptEncoder,
+        level: 'medium',
+        quantizePosition: 14,
+        quantizeNormal: 10,
+        quantizeTexcoord: 14,
+      }),
+    );
   await io.write(`${OUT}/model/${name}.glb`, doc);
   console.log(
     name.padEnd(24),
@@ -581,7 +582,6 @@ for (const [n, t] of Object.entries({
   old_tyre: 1600,
   plastic_crate_02: 2600,
   cardboard_box_01: 1800,
-  WoodenChair_01: 3000,
   tree_stump_01: 3000,
   dead_tree_trunk: 3000,
   hatchet: 4000,
@@ -675,13 +675,15 @@ await add('soldier', async () => {
   const d = await io.read(`${SRC}/model/Soldier.glb`);
   for (const a of d.getRoot().listAnimations()) if (a.getName() === 'TPose') a.dispose();
   await d.transform(resample());
-  return save(d, 'soldier', { noJoin: true, q: 88 });
+  return save(d, 'soldier', { noJoin: true, q: 88, pack: false });
 });
 
 // ------------------------------------------------------------------ manifest
 const mf = `${OUT}/manifest.json`,
   old = fs.existsSync(mf) ? JSON.parse(fs.readFileSync(mf)) : { models: {} };
-const all = { ...old.models, ...models },
+const all = Object.fromEntries(
+    Object.entries({ ...old.models, ...models }).filter(([k]) => fs.existsSync(`${OUT}/model/${k}.glb`)),
+  ),
   size = f => fs.statSync(f).size;
 fs.writeFileSync(
   mf,

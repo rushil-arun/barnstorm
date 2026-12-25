@@ -22,7 +22,6 @@ const SCANS: Partial<Record<PropKind, [string, [number, number, number]]>> = {
   bucket: ['wooden_bucket_01', [0, 0, 0]],
   milk_crate: ['plastic_crate_02', [0, 0, 0]],
   cardboard: ['cardboard_box_01', [0, Math.PI / 2, 0]],
-  chair: ['WoodenChair_01', [0, 0, 0]],
   grenade: ['stick_grenade', [0, 0, 0]],
 };
 export const pbr = (s: PbrSet, o: THREE.MeshStandardMaterialParameters = {}) =>
@@ -87,6 +86,7 @@ export function buildProp(kind: PropKind, A: Assets): THREE.Group {
     m.rotation.set(...s[1]);
     inner.add(m);
   } else if (kind === 'hay') inner = hay(A, h);
+  else if (kind === 'chair') inner = chair(A);
   else if (kind === 'plank') inner = plank(A, h);
   else inner = bomb(h);
   inner.updateMatrixWorld(true);
@@ -209,7 +209,7 @@ function plank(A: Assets, h: readonly number[]) {
     }
   }
   g.computeVertexNormals();
-  const u = boxUV(g, 0.8, 0.315, 0.1);
+  const u = boxUV(g, 0.36, 0.315, 0.1);
   return new THREE.Mesh(u, pbr(A.tex('weathered_planks'), { metalness: 0, color: '#d8c8b4' }));
 }
 function bomb(h: readonly number[]) {
@@ -347,4 +347,56 @@ function flip(g: THREE.BufferGeometry) {
       a.setXYZ(i + 1, v[0], v[1], v[2]);
     }
   return g;
+}
+
+/** Ladder-back kitchen chair: turned legs, curved slats, dished seat. */
+function chair(A: Assets) {
+  const parts: THREE.BufferGeometry[] = [];
+  const R = rng(21);
+  const wood = (g: THREE.BufferGeometry, swap: boolean) => {
+    parts.push(boxUV(g, 0.6, R(), R(), swap));
+  };
+  const turned = (from: THREE.Vector3, to: THREE.Vector3, r: number) => {
+    const n = 14,
+      L = from.distanceTo(to),
+      pts: THREE.Vector2[] = [];
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      pts.push(new THREE.Vector2(r * (0.72 + 0.28 * Math.sin(t * Math.PI) + (i === 3 || i === 11 ? 0.16 : 0)), t * L));
+    }
+    const g = new THREE.LatheGeometry(pts, 12);
+    g.applyQuaternion(
+      new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize()),
+    );
+    g.translate(from.x, from.y, from.z);
+    wood(g, false);
+  };
+  const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  for (const s of [-1, 1]) {
+    turned(V(s * 0.225, 0, 0.21), V(s * 0.2, 0.46, 0.19), 0.02);
+    turned(V(s * 0.205, 0, -0.2), V(s * 0.185, 0.46, -0.18), 0.02);
+    turned(V(s * 0.185, 0.44, -0.18), V(s * 0.195, 1, -0.245), 0.018);
+    turned(V(s * 0.214, 0.2, 0.2), V(s * 0.196, 0.2, -0.19), 0.011);
+  }
+  turned(V(-0.212, 0.26, 0.2), V(0.212, 0.26, 0.2), 0.012);
+  turned(V(-0.196, 0.15, -0.19), V(0.196, 0.15, -0.19), 0.011);
+  const seat = new RoundedBoxGeometry(0.47, 0.034, 0.45, 4, 0.014).toNonIndexed(),
+    p = seat.attributes.position;
+  for (let i = 0; i < p.count; i++)
+    if (p.getY(i) > 0) p.setY(i, p.getY(i) - 0.012 * Math.exp(-(p.getX(i) ** 2 + p.getZ(i) ** 2) / 0.02));
+  seat.computeVertexNormals();
+  seat.translate(0, 0.462, 0);
+  wood(seat, false);
+  for (const y of [0.64, 0.78, 0.92]) {
+    const slat = new THREE.BoxGeometry(0.375, 0.07, 0.013, 14, 2, 1).toNonIndexed(),
+      q = slat.attributes.position;
+    for (let i = 0; i < q.count; i++) q.setZ(i, q.getZ(i) - 0.028 * (1 - (q.getX(i) / 0.19) ** 2));
+    slat.computeVertexNormals();
+    slat.translate(0, y, -0.18 - (y - 0.44) * 0.116);
+    wood(slat, true);
+  }
+  return new THREE.Mesh(
+    flat(parts.map(g => (g.deleteAttribute('uv1'), g))),
+    pbr(A.tex('old_wood_floor'), { metalness: 0, color: '#c9a27c' }),
+  );
 }
