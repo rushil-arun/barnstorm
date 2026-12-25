@@ -2,10 +2,10 @@
  *  small pieces, so destruction = "piece N died", which costs a couple of bytes on the network. */
 import { type Quat, type V3, QID, qAxis, qMul, qRot, add, rng } from './math.ts';
 import type { PropKind } from './props.ts';
-export type Mat = 'barnboard' | 'siding' | 'beam' | 'floor' | 'brick' | 'plaster' | 'metalroof' | 'iron' | 'shingle' | 'concrete' | 'stone' | 'glass' | 'fence' | 'invisible';
-export const MAT_HP: Record<Mat, number> = { barnboard: 55, siding: 70, beam: 420, floor: 110, brick: 190, plaster: 75, metalroof: 100, iron: 95, shingle: 90, concrete: 520, stone: 260, glass: 1, fence: 40, invisible: Infinity };
+export type Mat = 'barnboard' | 'siding' | 'beam' | 'floor' | 'brick' | 'plaster' | 'metalroof' | 'iron' | 'shingle' | 'concrete' | 'stone' | 'glass' | 'fence' | 'invisible' | 'car';
+export const MAT_HP: Record<Mat, number> = { barnboard: 55, siding: 70, beam: 420, floor: 110, brick: 190, plaster: 75, metalroof: 100, iron: 95, shingle: 90, concrete: 520, stone: 260, glass: 1, fence: 40, invisible: Infinity, car: Infinity };
 /** How much of a bullet's damage gets through a piece (0 = stops it). Applied once per shot. */
-export const MAT_PEN: Record<Mat, number> = { barnboard: 0.6, siding: 0.5, beam: 0, floor: 0.4, brick: 0, plaster: 0.6, metalroof: 0.5, iron: 0.6, shingle: 0.4, concrete: 0, stone: 0, glass: 1, fence: 0.8, invisible: 1 };
+export const MAT_PEN: Record<Mat, number> = { barnboard: 0.6, siding: 0.5, beam: 0, floor: 0.4, brick: 0, plaster: 0.6, metalroof: 0.5, iron: 0.6, shingle: 0.4, concrete: 0, stone: 0, glass: 1, fence: 0.8, invisible: 1, car: 0 };
 export interface Piece { id: number; mat: Mat; p: V3; h: V3; q: Quat; group: string; anchor: boolean; hp: number }
 export interface Zip { id: number; a: V3; b: V3 }          // cable end points; riders hang ~2 m below
 export interface Climb { p: V3; h: V3; n: V3 }              // climb volume; n = horizontal normal pointing away from the wall
@@ -18,6 +18,8 @@ export const BARN = { x: -15, z: 0, w: 13, l: 20, eave: 4.6, ridge: 8.2, loft: 3
 export const HOUSE = { x: 17, z: -9, w: 11, l: 9, floor: 3, eave: 5.8, ridge: 8.4 };
 export const SHED = { x: 17, z: 15, w: 9, l: 7, h: 3.1 };
 export const SILO = { x: -1, z: -19, r: 2.7, h: 9.6 };
+
+const CAR: { p: V3; yaw: number } = { p: [8.5, 0, 9.5], yaw: 0.5 };
 
 export function buildMap(): GameMap {
   const pieces: Piece[] = [], climbs: Climb[] = [], props: PropSpawn[] = [], lamps: V3[] = [];
@@ -133,7 +135,7 @@ export function buildMap(): GameMap {
     const { x, z, r, h } = SILO, g = 'silo', n = 16, rows = 6;
     for (let k = 0; k < rows; k++) for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2; if (k === 0 && (i === 4)) continue; // crawl-in hatch facing the yard (+z)
-      box(g, 'concrete', [x + Math.sin(a + Math.PI / 2 - Math.PI / 2) * r, (k + .5) * h / rows, z + Math.cos(a) * r], [Math.tan(Math.PI / n) * r + .02, h / rows / 2, .12], { q: qAxis([0, 1, 0], a) });
+      box(g, 'concrete', [x + Math.sin(a + Math.PI / 2 - Math.PI / 2) * r, (k + .5) * h / rows, z + Math.cos(a) * r], [Math.tan(Math.PI / n) * r + .02, h / rows / 2, .12], { q: qAxis([0, 1, 0], a), anchor: k === 0 });
     }
     for (let i = -2; i <= 2; i++) for (let k = -2; k <= 2; k++) if (Math.hypot(i, k) < 2.9) box(g, 'floor', [x + i * 1.2, h + .06, z + k * 1.2], [.6, .06, .6]);
     for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; if (i === 0 || i === 1 || i === 2 || i === 15) continue; box(g, 'iron', [x + Math.sin(a) * 2.95, h + .55, z + Math.cos(a) * 2.95], [.56, .42, .03], { q: qAxis([0, 1, 0], a) }); }
@@ -156,6 +158,11 @@ export function buildMap(): GameMap {
       ['bomb', -1, .2, 4.4, 0]] as const) props.push({ kind: k, p: [px, py, pz], yaw });
   }
   void R;
+  { // ---------- Parked car: collision only (the covered_car model is scenery drawn at `car`). Keep last so piece ids stay stable.
+    const q = qAxis([0, 1, 0], CAR.yaw), at = (y: number, dz: number): V3 => add([CAR.p[0], y, CAR.p[2]], qRot(q, [0, 0, dz]));
+    box('car', 'car', at(0.45, 0), [0.88, 0.45, 2.15], { q, anchor: true });
+    box('car', 'car', at(1.13, 0.15), [0.72, 0.27, 1.15], { q, anchor: true });
+  }
   const sp = (x: number, z: number, yaw: number): Spawn => ({ p: [x, 0.02, z], yaw });
   return {
     pieces, climbs, props, lamps,
@@ -164,6 +171,6 @@ export function buildMap(): GameMap {
       { id: 1, a: [BARN.x, 6.75, BARN.z + BARN.l / 2 + .5], b: [SHED.x - SHED.w / 2 - 1.2, 3.0, SHED.z + 1] },
     ],
     spawns: [[sp(-31, 20, -.8), sp(-33, 16, -.9), sp(-28, 23, -.7)], [sp(31, -22, 2.3), sp(33, -18, 2.2), sp(28, -25, 2.4)]],
-    car: { p: [8.5, 0, 9.5], yaw: 0.5 },
+    car: CAR,
   };
 }

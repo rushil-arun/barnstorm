@@ -1,0 +1,118 @@
+/** Bots emit ordinary Inputs, so they obey exactly the same rules as humans: line of sight, reaction time, turn speed and aim error. */
+import { type V3, add, addScaled, clamp, dist, dot, len, norm, scale, sub, viewDir, wrapAngle } from '../shared/math.ts';
+import { DT } from '../shared/constants.ts';
+import { World } from '../shared/world.ts';
+import { B, type Input, eyePos } from '../shared/movement.ts';
+import { SLOTS, WEAPONS } from '../shared/combat.ts';
+import { propDef } from '../shared/props.ts';
+import { BARN, HOUSE, SHED, SILO } from '../shared/map.ts';
+import { MAP } from './structure.ts';
+import type { Player, Sim } from './sim.ts';
+
+// ---- waypoint graph: hand-placed nodes, edges validated once against the intact map
+const hx0 = HOUSE.x - HOUSE.w / 2, hz0 = HOUSE.z - HOUSE.l / 2, hz1 = HOUSE.z + HOUSE.l / 2, bx0 = BARN.x - BARN.w / 2, bx1 = BARN.x + BARN.w / 2, bz0 = BARN.z - BARN.l / 2, bz1 = BARN.z + BARN.l / 2, stair = HOUSE.x + HOUSE.w / 2 - 0.95;
+const N: V3[] = [
+  [-31, 0, 20], [-27, 0, 11], [-27, 0, 0], [-27, 0, -13], [-32, 0, -22], [-15, 0, 19], [-15, 0, 13], [-15, 0, -13], [-15, 0, -21], [-6, 0, 0], [-6, 0, 8], [-6, 0, 21], [-6, 0, -14], [1, 0, -13], [4, 0, -22], [3, 0, -5], [1, 0, 5], [5, 0, 20], [5, 0, 1], [9.6, 0, 6], [8, 0, 14.5], [9, 0, -9], [9, 0, -19], [15, 0, 2], [25, 0, 2], [26, 0, -9], [27, 0, 12], [27, 0, 22], [17, 0, 22], [31, 0, -22], [19.6, 0, -17], [17, 0, 8.5], [10, 0, 27],
+  // barn interior
+  [BARN.x, 0, bz1 - 1.2], [BARN.x, 0, bz0 + 1.2], [BARN.x, 0, 4.5], [BARN.x, 0, -3], [bx1 - 1.2, 0, 0], [bx0 + 1.2, 0, 7.4], [BARN.x - 3, 0, 5.6], [-12, 0, 0],
+  [bx0 + 1.2, 3.16, -3], [BARN.x, 3.16, -4], [BARN.x, 3.16, -8.4],
+  // house
+  [HOUSE.x - 2.4, 0, hz1 + 1.4], [HOUSE.x - 2.4, 0, hz1 - 1.4], [HOUSE.x + 2.6, 0, hz0 - 1.4], [HOUSE.x + 2.6, 0, hz0 + 1.4], [HOUSE.x - 1, 0, HOUSE.z], [HOUSE.x + 1.9, 0, HOUSE.z], [HOUSE.x + 2.2, 0, HOUSE.z + 3.6], [stair, 0, HOUSE.z + 3.7],
+  [stair, 3.07, HOUSE.z - 3.6], [HOUSE.x + 1.9, 3.07, HOUSE.z - 2.4], [HOUSE.x + 1.8, 3.07, HOUSE.z + 1.5], [HOUSE.x - 1.75, 3.07, HOUSE.z + 0.6], [HOUSE.x - 4.4, 3.07, HOUSE.z + 0.4], [hx0 - 0.9, 3.07, HOUSE.z],
+  // shed
+  [SHED.x - 5.6, 0, SHED.z], [SHED.x - 1, 0, SHED.z + 0.5], [SHED.x, 0, SHED.z - 2.4], [SHED.x, 0, SHED.z - 4.9],
+];
+const FORCED: [V3, V3][] = [[[bx0 + 1.2, 0, 7.4], [bx0 + 1.2, 3.16, -3]], [[stair, 0, HOUSE.z + 3.7], [stair, 3.07, HOUSE.z - 3.6]]];
+void SILO;
+interface Graph { n: V3[]; e: [number, number][][] }
+let graph: Graph | null = null;
+const nodeAt = (p: V3) => N.reduce((b, n, i) => (dist(n, p) < dist(N[b], p) ? i : b), 0);
+function walkable(w: World, a: V3, b: V3): boolean {
+  if (Math.abs(a[1] - b[1]) > 0.3) return false; const d = sub(b, a), L = len(d), u = norm(d), s: V3 = [-u[2] * 0.36, 0, u[0] * 0.36];
+  for (const y of [0.5, 1.0, 1.6]) for (const k of [-1, 0, 1]) { const o = add([a[0], a[1] + y, a[2]], scale(s, k)); if (w.raycast(o, u, L)) return false; }
+  if (a[1] > 1) for (let t = 0; t < L; t += 0.4) { const h = w.raycast(add(addScaled(a, u, t), [0, 0.5, 0]), [0, -1, 0], 1); if (!h) return false; } // no gaps upstairs
+  return true;
+}
+export function navGraph(): Graph {
+  if (graph) return graph; const w = new World(MAP), e: [number, number][][] = N.map(() => []);
+  for (let i = 0; i < N.length; i++) for (let k = i + 1; k < N.length; k++) { const L = dist(N[i], N[k]); if (L < 21 && walkable(w, N[i], N[k])) { e[i].push([k, L]); e[k].push([i, L]); } }
+  for (const [a, b] of FORCED) { const i = nodeAt(a), k = nodeAt(b), L = dist(a, b); e[i].push([k, L]); e[k].push([i, L]); }
+  return (graph = { n: N, e });
+}
+export function route(from: number, to: number, jitter: () => number): number[] {
+  const g = navGraph(), D = g.n.map(() => Infinity), P = g.n.map(() => -1), done = new Set<number>(); D[from] = 0;
+  for (;;) { let u = -1; for (let i = 0; i < D.length; i++) if (!done.has(i) && D[i] < Infinity && (u < 0 || D[i] < D[u])) u = i; if (u < 0 || u === to) break; done.add(u); for (const [v, L] of g.e[u]) { const d = D[u] + L * (0.8 + jitter() * 0.5); if (d < D[v]) { D[v] = d; P[v] = u; } } }
+  if (D[to] === Infinity) return []; const r = [to]; while (r[0] !== from) r.unshift(P[r[0]]); return r;
+}
+export class Bot {
+  seq = 0; skill: number;
+  private path: number[] = []; private target: Player | null = null; private seen = 0; private lastSeen: V3 | null = null; private lastSeenAge = 99; private err: [number, number] = [0, 0]; private errT = 0;
+  private strafe = 1; private strafeT = 0; private stuck = 0; private stuckN = 0; private last: V3 = [0, 0, 0]; private yaw = 0; private pitch = 0; private burst = 0; private rest = 0; private nadeCd = 6 + Math.random() * 10; private carry = 0; private carryCd = 8 + Math.random() * 12; private slot = 0; private prevB = 0; private scan = 0; private lastHp = 100; private visT = 0; private visible = false;
+  constructor(skill = 0.35 + Math.random() * 0.45) { this.skill = skill; }
+  reset(yaw: number) { this.path = []; this.target = null; this.lastSeen = null; this.lastSeenAge = 99; this.yaw = yaw; this.pitch = 0; this.carry = 0; this.slot = Math.random() < 0.3 ? 1 : 0; this.lastHp = 100; }
+  private sees(sim: Sim, me: Player, o: Player): boolean {
+    const e = eyePos(me.move); for (const y of [o.move.h - 0.2, o.move.h * 0.5]) { const to: V3 = [o.move.p[0], o.move.p[1] + y, o.move.p[2]], r = sub(to, e), L = len(r); const h = sim.world.raycast(e, norm(r), L); if (!h) return true; } return false;
+  }
+  think(sim: Sim, me: Player): Input {
+    const m = me.move, e = eyePos(m); let b = 0; const press = (x: number) => { if (!(this.prevB & x)) b |= x; };
+    if (sim.frozen) { this.last = [...m.p]; return { seq: ++this.seq, buttons: 0, yaw: this.yaw, pitch: 0, slot: this.slot }; }
+    // ---- perception at 10 Hz: field of view, line of sight, gunfire nearby
+    if ((this.visT -= DT) <= 0) {
+      this.visT = 0.1; let best: Player | null = null, bd = Infinity; const hurt = me.hp < this.lastHp; this.lastHp = me.hp;
+      for (const o of sim.players.values()) {
+        if (o.team === me.team || !o.alive) continue; const r = sub(o.move.p, m.p), L = len(r), facing = dot(norm(r), viewDir(this.yaw, 0)); const noticed = facing > 0.45 || L < 4 || (o.fireFlag > 0 && L < 40) || hurt || o === this.target;
+        if (noticed && L < bd && this.sees(sim, me, o)) { best = o; bd = L; }
+        else if (o.fireFlag > 0 && L < 35 && this.lastSeenAge > 2 && !best) { this.lastSeen = add(o.move.p, [(Math.random() - 0.5) * 6, 0, (Math.random() - 0.5) * 6]); this.lastSeenAge = 1; this.path = []; }
+      }
+      if (best !== this.target && best) { this.seen = 0; this.err = [(Math.random() - 0.5) * 0.24, (Math.random() - 0.5) * 0.12]; }
+      if (best) { this.target = best; this.visible = true; } else { this.visible = false; if (this.lastSeenAge > 0.6) this.target = null; }
+    }
+    const t = this.target?.alive ? this.target : null, vis = !!t && this.visible; this.lastSeenAge += DT; if (t && vis) { this.lastSeen = [...t.move.p]; this.lastSeenAge = 0; this.seen += DT; }
+    this.nadeCd -= DT; this.carryCd -= DT; let goalYaw = this.yaw, goalPitch = 0, moveYaw: number | null = null, sprint = false; const D = t ? dist(t.move.p, m.p) : 99, react = 0.62 - this.skill * 0.35;
+    // ---- aiming with drifting error that tightens the longer the target stays in view
+    if (t && vis) {
+      if ((this.errT -= DT) <= 0) { this.errT = 0.22; const s = (0.075 - 0.05 * this.skill) / (0.6 + this.seen * 1.3) + 0.006 + 0.006 * Math.min(1, len(t.move.v) / 7); this.err = [this.err[0] * 0.3 + (Math.random() - 0.5) * 2.4 * s, this.err[1] * 0.3 + (Math.random() - 0.5) * 1.5 * s]; }
+      const c: V3 = [t.move.p[0], t.move.p[1] + t.move.h * (this.skill > 0.6 ? 0.78 : 0.66), t.move.p[2]], r = sub(c, e); goalYaw = Math.atan2(-r[0], -r[2]) + this.err[0]; goalPitch = Math.atan2(r[1], Math.hypot(r[0], r[2])) + this.err[1];
+      if (me.held) { goalPitch += 0.05 + D * 0.012; }
+    }
+    const a = me.arms, w = WEAPONS[SLOTS[a.slot]];
+    if (!me.held && t && vis) { const want = D < 9 && a.ammo[1] + a.reserve[1] > 0 ? 1 : a.ammo[0] === 0 && D < 25 && a.ammo[2] > 0 ? 2 : a.ammo[0] + a.reserve[0] > 0 ? 0 : a.ammo[2] + a.reserve[2] > 0 ? 2 : 3; if (a.reload === 0 && a.swap === 0) this.slot = want; }
+    // ---- movement
+    if (t && vis && D < 32) {
+      if ((this.strafeT -= DT) <= 0) { this.strafeT = 0.45 + Math.random() * 0.9; this.strafe = Math.random() < 0.18 ? 0 : -this.strafe || 1; if (Math.random() < 0.1) press(B.JUMP); }
+      const ideal = a.slot === 1 ? 5 : a.slot === 3 ? 1 : 14, back = a.reload > 0 || D < ideal * 0.55, fwd = !back && D > ideal * 1.35; if (fwd) b |= B.FWD; if (back) b |= B.BACK; if (this.strafe > 0) b |= B.RIGHT; if (this.strafe < 0) b |= B.LEFT; this.path = [];
+    } else {
+      if (!this.path.length) {
+        const g = navGraph(), near = g.n.map((n, i) => [dist(n, m.p) + Math.abs(n[1] - m.p[1]) * 6, i]).sort((x, y) => x[0] - y[0]).slice(0, 5).map(x => x[1]); let s = near[0];
+        for (const i of near) { const to = add(g.n[i], [0, 0.9, 0]), o: V3 = [m.p[0], m.p[1] + 0.9, m.p[2]], r = sub(to, o); if (!sim.world.raycast(o, norm(r), len(r))) { s = i; break; } }
+        const enemies = [...sim.players.values()].filter(o => o.team !== me.team && o.alive);
+        let goal: V3; if (this.lastSeen && this.lastSeenAge < 8) goal = this.lastSeen; else if (enemies.length && Math.random() < 0.35) goal = add(enemies[0].move.p, [(Math.random() - 0.5) * 30, 0, (Math.random() - 0.5) * 30]); else goal = g.n[(Math.random() * g.n.length) | 0];
+        const to = g.n.reduce((k, n, i) => (dist(n, goal) + Math.abs(n[1] - goal[1]) * 3 < dist(g.n[k], goal) + Math.abs(g.n[k][1] - goal[1]) * 3 ? i : k), 0); this.path = route(s, to, Math.random); if (this.path.length > 1 && dist(g.n[this.path[0]], m.p) < 1) this.path.shift();
+        if (this.lastSeenAge < 8 && this.path.length <= 1) this.lastSeenAge = 99;
+      }
+      const n = this.path.length ? navGraph().n[this.path[0]] : null;
+      if (n) { const dx = n[0] - m.p[0], dz = n[2] - m.p[2]; if (Math.hypot(dx, dz) < 0.6) { this.path.shift(); } else moveYaw = Math.atan2(-dx, -dz); }
+      if (moveYaw !== null) { sprint = this.lastSeenAge > 3; if (!vis) { this.scan += DT; goalYaw = moveYaw + (sprint ? 0 : Math.sin(this.scan * 1.7) * 0.5); } }
+      if (a.reload === 0 && a.ammo[a.slot] < w.mag * 0.5 && a.reserve[a.slot] > 0) press(B.RELOAD);
+    }
+    // ---- human turn speed
+    const rate = (5.5 + this.skill * 4) * DT, dy = wrapAngle(goalYaw - this.yaw), dp = goalPitch - this.pitch; this.yaw += clamp(dy * 0.22, -rate, rate); this.pitch = clamp(this.pitch + clamp(dp * 0.22, -rate, rate), -1.4, 1.4);
+    if (moveYaw !== null) { const r = wrapAngle(moveYaw - this.yaw); if (Math.cos(r) > 0.38) b |= B.FWD; if (Math.cos(r) < -0.38) b |= B.BACK; if (Math.sin(r) > 0.38) b |= B.LEFT; if (Math.sin(r) < -0.38) b |= B.RIGHT; if (sprint && Math.cos(r) > 0.8) b |= B.SPRINT; }
+    // ---- trigger discipline
+    if (t && vis && this.seen > react && !me.held) {
+      const aim = Math.hypot(wrapAngle(goalYaw - this.yaw), goalPitch - this.pitch), tol = a.slot === 3 ? 0.4 : 0.05 + 0.6 / Math.max(D, 3) * 0.6; if (D > 12 && w.zoom > 1.3 && a.reload === 0) b |= B.ADS;
+      if (this.nadeCd < 0 && D > 9 && D < 22 && a.ammo[4] > 0 && a.reload === 0) { this.slot = 4; }
+      if (this.slot === 4 && a.slot === 4) { if (a.swap === 0 && a.ammo[4] > 0) { this.pitch += 0.1; press(B.FIRE); this.nadeCd = 14 + Math.random() * 12; } if (this.nadeCd > 0) this.slot = 0; }
+      else if (aim < tol && this.rest <= 0 && D < (a.slot === 3 ? 2.4 : a.slot === 1 ? 18 : 90)) { if (w.auto) b |= B.FIRE; else press(B.FIRE); this.burst += DT; if (this.burst > 0.5 + this.skill * 0.5) { this.burst = 0; this.rest = 0.25 + Math.random() * 0.35; } }
+    }
+    this.rest -= DT;
+    // ---- improvised weapons: grab something handy and hurl it
+    if (!me.held && this.carryCd < 0 && !(t && vis && D < 7)) { const p = sim.aimedProp(me); if (p && propDef(p.kind).mass > 8 && propDef(p.kind).mass < 33 && p.kind !== 'bomb' && !p.fixed) { press(B.USE); this.carry = 6; } }
+    if (me.held) { this.carry -= DT; if (t && vis && D < 11 && this.seen > react) { press(B.FIRE); this.carryCd = 15 + Math.random() * 15; } else if (this.carry < 0 || (t && vis && D > 16)) { press(B.DROP); this.carryCd = 15 + Math.random() * 15; } }
+    // ---- unstick: jump, kick, side-step, then replan
+    if (b & (B.FWD | B.BACK | B.LEFT | B.RIGHT)) { const moved = Math.hypot(m.p[0] - this.last[0], m.p[2] - this.last[2]); this.stuck = moved < 0.02 ? this.stuck + DT : Math.max(0, this.stuck - DT * 2); }
+    this.last = [...m.p];
+    if (this.stuck > 0.35) { press(B.JUMP); if (this.stuck > 0.6) press(B.KICK); if (this.stuck > 0.8) { b &= ~(B.LEFT | B.RIGHT | B.FWD); b |= this.stuckN % 2 ? B.LEFT : B.RIGHT; b |= this.stuckN % 3 ? 0 : B.BACK; } if (this.stuck > 1.5) { this.stuck = 0; this.stuckN++; this.path = []; } }
+    this.prevB = b; return { seq: ++this.seq, buttons: b, yaw: this.yaw, pitch: this.pitch, slot: this.slot };
+  }
+}
