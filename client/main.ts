@@ -162,10 +162,10 @@ function loop(now: number) {
   if (game && game.phase !== 'lobby') game.frame(dt);
   else {
     menuT += dt;
-    const a = 2.5 + Math.sin(menuT * 0.03) * 0.55,
+    const a = 3.1 + Math.sin(menuT * 0.04) * 0.25, // stays clear of the shed and the zip line
       c = env.camera;
     c.position.set(Math.sin(a) * 22 + 2, 3.2 + Math.sin(menuT * 0.11) * 0.5, Math.cos(a) * -22 + 2);
-    c.lookAt(-4, 3.2, -3);
+    c.lookAt(-9, 3.2, -2); // left of centre, so the menu does not cover the barn
     act.update(dt, c);
     env.render(dt, { hurt: 0, flash: 0, ads: 0 });
   }
