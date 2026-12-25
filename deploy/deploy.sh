@@ -50,7 +50,11 @@ PrivateTmp=true
 [Install]
 WantedBy=multi-user.target
 U
-printf '%s {\n\treverse_proxy 127.0.0.1:8080\n}\n' "$HOST" | sudo tee /etc/caddy/Caddyfile >/dev/null
+# One file per site: this server also hosts another app, which a game deploy must not remove.
+# stream_close_delay: reloading Caddy for that app must not cut off running matches.
+sudo mkdir -p /etc/caddy/sites
+printf '%s {\n\treverse_proxy 127.0.0.1:8080 {\n\t\tstream_close_delay 10m\n\t}\n}\n' "$HOST" | sudo tee /etc/caddy/sites/barnstorm.caddy >/dev/null
+echo 'import sites/*.caddy' | sudo tee /etc/caddy/Caddyfile >/dev/null
 sudo systemctl daemon-reload && sudo systemctl enable -q barnstorm caddy && sudo systemctl restart barnstorm && sudo systemctl reload-or-restart caddy
 sleep 2; curl -fsS http://127.0.0.1:8080/healthz
 R
