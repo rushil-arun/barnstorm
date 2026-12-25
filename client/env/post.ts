@@ -88,7 +88,7 @@ class HazePass extends Pass {
       varying vec2 vUv; uniform sampler2D tIn, tFog, uDepth, uBlur; uniform vec2 uTexel; uniform mat4 uInvProj, uCamWorld; ${SKY_GLSL}
       void main(){
         vec3 col = texture2D(tIn, vUv).rgb; float d = texture2D(uDepth, vUv).r; vec4 v = uInvProj*vec4(vUv*2.0-1.0, d*2.0-1.0, 1.0); vec3 end = (uCamWorld*vec4(v.xyz/v.w,1.0)).xyz, ro = uCamWorld[3].xyz, rd = end-ro; float L = length(rd); rd /= L;
-        vec3 shaft = vec3(0.0); float ws = 0.0; for (int y=-1;y<=2;y++) for (int x=-1;x<=2;x++){ vec4 s = texture2D(tFog, vUv+(vec2(float(x),float(y))-.5)*uTexel); float w = exp(-abs(s.a-L)/(.05*L+.12))+1e-4; shaft += s.rgb*w; ws += w; } shaft /= ws;
+        vec3 shaft = vec3(0.0); float ws = 0.0; for (int y=-1;y<=1;y++) for (int x=-1;x<=1;x++){ vec4 s = texture2D(tFog, vUv+vec2(float(x),float(y))*1.3*uTexel); float w = exp(-abs(s.a-L)/(.05*L+.12))+1e-4; shaft += s.rgb*w; ws += w; } shaft /= ws;
         if (d < 1.0) { // height haze: thin over the yard, pooling in the low fields far away
           float k = .085, a = .0009, y0 = max(ro.y,0.0), od = a*L; float ry = abs(rd.y) < 1e-4 ? 1e-4 : rd.y; od += 0.0032*exp(-k*y0)*(1.0-exp(-clamp(k*ry*L,-20.0,20.0)))/(k*ry)*smoothstep(8.0,120.0,L);
           float T = exp(-od); vec3 h = normalize(vec3(rd.x, max(rd.y,.035), rd.z)); vec2 uv = vec2(atan(h.z,h.x)*.15915494+.5, asin(h.y)*.31830989+.5); vec3 air = texture2D(uBlur, uv).rgb;

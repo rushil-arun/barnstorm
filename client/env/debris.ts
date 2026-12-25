@@ -147,7 +147,7 @@ export function createDebris(map: GameMap, world: World, looks: Record<Mat, THRE
                 ? 0.15
                 : 0.1,
       s: V3 = [e * (0.35 + R()), e * (0.35 + R()), e * (0.35 + R())];
-    s[thin] = mat === 'glass' ? 0.003 : Math.min(s[thin], h[thin]);
+    s[thin] = mat === 'glass' ? 0.003 : mat === 'metalroof' || mat === 'iron' ? 0.007 : Math.min(s[thin], h[thin]);
     return { h: s, grain: mat === 'glass' ? 11 : g };
   };
   const shatter = (id: number, at: V3, power: number, k: number) => {

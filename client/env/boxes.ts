@@ -274,6 +274,8 @@ export function boxMaterial(
         '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + gWet, 0.05, 1.0);',
       );
   };
+  // Look-dependent shader text is invisible to the default key, which only sees the callback's source.
+  m.customProgramCacheKey = () => `box${L.glass}${L.outside}`;
   return m;
 }
 
@@ -293,7 +295,7 @@ export const LOOKS: Record<Exclude<Mat, 'invisible'>, [string, Look]> = {
   ],
   iron: ['corrugated_iron_02', { tile: 1.5, metal: 0.6, rough: 0.95, tint: '#cbbba6', vary: 0.14, bevel: 0.004 }],
   shingle: ['grey_roof_tiles_02', { tile: 2.0, tint: '#a8927e', vary: 0.12, bevel: 0.004 }],
-  concrete: ['concrete_floor_worn_001', { tile: 2.6, tint: '#ffeeda', vary: 0.07, bevel: 0.02, grime: 1 }],
+  concrete: ['concrete_floor_worn_001', { tile: 2.6, tint: '#ffeeda', vary: 0.07, bevel: 0.02, grime: 0.45 }],
   stone: ['stone_wall', { tile: 1.7, tint: '#b9b0a4', vary: 0.05, bevel: 0.015 }],
   glass: ['white_plaster_02', { tile: 3, glass: true }],
   fence: ['weathered_planks', { tile: 1.6, tint: '#bfae98', vary: 0.25, bevel: 0.008 }],

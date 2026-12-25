@@ -193,12 +193,12 @@ function paintMask(map: GameMap): Uint8Array<ArrayBuffer> {
           ? 0
           : Math.max(
               rut * ss(0.52, 0.66, noise(x / 11, z / 11 + 0.5, 0)),
-              ss(0.66, 0.74, noise(x / 17 + 0.6, z / 17, 1)) * dirt,
+              ss(0.6, 0.82, noise(x / 17 + 0.6, z / 17, 1)) * dirt,
             );
       const o = (j * nx + i) * 4;
       d[o] = dirt * 255;
       d[o + 1] = mud * 255;
-      d[o + 3] = wet * 255;
+      d[o + 3] = wet * 200; // never fully under water, so stones and ruts break the edge
       d[o + 2] = (bIn || hIn || sIn || siIn || n < 0.03 ? 0 : clamp((1 - dirt * 1.25) * (1 - mud * 0.45), 0, 1)) * 255;
     }
   return d;
@@ -281,7 +281,7 @@ export function createGround(assets: Assets, map: GameMap): Ground {
         float hg = dot(g,vec3(.33))*1.2+ga.r*.3, ht = ta.r*.45+dot(t,vec3(.33))*.8;
         float wm = smoothstep(-.12,.12,k.g*1.3-.65+(n2.g-.5)*.9); vec3 c = mix(g,mu,wm); vec3 nn = mix(gn,mn,wm); float ro = mix(ga.g,.92,wm), ao = mix(ga.r,.9,wm);
         float wd = smoothstep(-.10,.14,k.r*1.5-.72+(ht-hg)*.55+(n2.b-.5)*.35); c = mix(c,t,wd); nn = mix(nn,tn,wd); ro = mix(ro,ta.g,wd); ao = mix(ao,ta.r,wd);
-        float damp = smoothstep(.1,.9,k.a), pud = smoothstep(.62,.86,k.a+(.5-ht)*.8+(n2.a-.5)*.45);
+        float damp = smoothstep(.1,.9,k.a), pud = smoothstep(.60,.98,k.a+(.5-ht)*1.1+(n2.a-.5)*.5);
         c *= 1.0-.45*damp; ro = mix(ro, ro*.62, damp); nn = mix(nn, vec3(0.0,0.0,1.0), pud); ro = mix(ro,.05+.10*n3.g,pud); c = mix(c, vec3(.075,.054,.035)*(.7+.6*n1.b), pud);
         float dist = length(vViewPosition), rowf = smoothstep(.40,.60,texture2D(uNoise,p*.0021+.3).b);
         vec3 fld = mix(vec3(.058,.074,.022), vec3(.118,.108,.044), rowf)*(.62+.75*n1.g)*(.8+.4*n2.r); // far fields take the colour of standing grass and stubble
@@ -289,7 +289,7 @@ export function createGround(assets: Assets, map: GameMap): Ground {
         gSpec = (1.0-.85*max(outs,k.b))*mix(.45,1.0,pud);
         vec2 qb = abs(vWp.xz-vec2(${BARN.x}.0,${BARN.z}.0))-vec2(${BARN.w / 2},${BARN.l / 2}); // trodden earth and straw inside the barn
         if (max(qb.x,qb.y) < 0.0) c *= mix(vec3(.50,.40,.29), vec3(.95,.74,.42), smoothstep(.52,.72,n2.b*.6+n1.g*.5));
-         gTint = mix(vec3(1.0), vec3(.78,.70,.58), pud); // grass has no sheen at grazing angles; silty water dulls the sky
+         gTint = mix(vec3(1.0), vec3(.58,.52,.43), pud); // grass has no sheen at grazing angles; silty water dulls the sky
         diffuseColor.rgb = c; gRough = ro; gAo = ao; nn.xy *= 1.25*(1.0-smoothstep(25.0,90.0,dist)); gNorm = normalize(vec3(nn.x,nn.z,-nn.y)+vec3(vWn.x,0.0,vWn.z));
       }`,
       )

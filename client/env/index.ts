@@ -21,7 +21,7 @@ interface Tier extends PostQuality {
 export const TIERS: Record<Quality, Tier> = {
   low: { near: 1024, far: 2048, grass: 0.4, dpr: 0.8, msaa: 2, ao: 'off', shafts: 0, bloom: true },
   medium: { near: 1536, far: 3072, grass: 0.65, dpr: 1, msaa: 2, ao: 'half', shafts: 10, bloom: true },
-  high: { near: 2048, far: 4096, grass: 1, dpr: 1.25, msaa: 4, ao: 'half', shafts: 14, bloom: true },
+  high: { near: 2048, far: 4096, grass: 1, dpr: 1.15, msaa: 2, ao: 'half', shafts: 14, bloom: true },
   ultra: { near: 3072, far: 6144, grass: 1, dpr: 2, msaa: 4, ao: 'full', shafts: 26, bloom: true },
 };
 const SUN = new THREE.Color(1, 0.71, 0.42).multiplyScalar(8.5);
@@ -119,24 +119,34 @@ function createSky(sky: THREE.Texture, shift: number): THREE.Mesh {
   s.renderOrder = 50;
   return s;
 }
-function createVolume(map: GameMap, world: World): { update(dead: number[]): void } {
+interface Volume {
+  update(dead: number[]): void;
+  /** Sends a few changed slices per frame: the whole texture at once costs a visible hitch. */
+  upload(): void;
+}
+function createVolume(renderer: THREE.WebGLRenderer, map: GameMap, world: World): Volume {
   const w = new Worker(new URL('./volume.worker.ts', import.meta.url), { type: 'module' }),
     solid = map.pieces.filter(p => !NOT_DRAWN.has(p.mat) && p.mat !== 'glass' && p.mat !== 'fence'),
-    boxes = new Float32Array(solid.length * 17);
+    boxes = new Float32Array(solid.length * 17),
+    [nx, ny, nz] = VOL.n,
+    slice = nx * ny * 2,
+    data = volTex.image.data as Uint8Array;
   solid.forEach((p, i) => {
     const b = world.boxes[p.id];
     boxes.set([p.id, ...b.p, ...b.h, ...b.ax, ...b.ay, ...b.az, b.r], i * 17);
   });
   w.postMessage({ init: { boxes, min: VOL.min, cell: VOL.cell, n: VOL.n, sun: sunDir.toArray() } });
   let busy = false,
-    next: number[] | null = null;
+    next: number[] | null = null,
+    fresh: Uint8Array | null = null,
+    z = 0;
   const go = (d: number[]) => {
     busy = true;
     w.postMessage({ dead: d });
   };
   w.onmessage = (e: MessageEvent<{ out: Uint8Array }>) => {
-    (volTex.image.data as Uint8Array).set(e.data.out);
-    volTex.needsUpdate = true;
+    fresh = e.data.out;
+    z = 0;
     busy = false;
     if (next) {
       const d = next;
@@ -144,10 +154,41 @@ function createVolume(map: GameMap, world: World): { update(dead: number[]): voi
       go(d);
     }
   };
+  const same = (a: Uint8Array, o: number) => {
+    for (let i = o; i < o + slice; i++) if (a[i] !== data[i]) return false;
+    return true;
+  };
   return {
     update: d => {
       if (busy) next = d;
       else go(d);
+    },
+    upload() {
+      if (!fresh) return;
+      const props = renderer.properties.get(volTex) as { __webglTexture?: WebGLTexture };
+      if (!props.__webglTexture) {
+        data.set(fresh); // nothing on the GPU yet: three makes the first upload itself
+        volTex.needsUpdate = true;
+        fresh = null;
+        return;
+      }
+      const gl = renderer.getContext() as WebGL2RenderingContext;
+      let sent = 0;
+      for (; z < nz && sent < 12; z++) {
+        const o = z * slice;
+        if (same(fresh, o)) continue;
+        if (!sent++) {
+          renderer.state.activeTexture(gl.TEXTURE0);
+          renderer.state.bindTexture(gl.TEXTURE_3D, props.__webglTexture);
+          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+          gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+          gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+        }
+        const part = fresh.subarray(o, o + slice);
+        data.set(part, o);
+        gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, z, nx, ny, 1, gl.RG, gl.UNSIGNED_BYTE, part);
+      }
+      if (z >= nz) fresh = null;
     },
   };
 }
@@ -208,7 +249,7 @@ function createExtras(
       void main(){ vec3 p = position + .03*sin(uTime*vec3(.21,.17,.19)+position.yzx*40.0); p.y = fract(p.y-uTime*.004); p = p*vec3(${BARN.w}.0,6.0,${BARN.l}.0)+vec3(${BARN.x}.0,.2,${BARN.z}.0);
         vS = (uFm*vec4(p,1.0)).xyz; vec4 v = viewMatrix*vec4(p,1.0); float d = max(.01,-v.z); gl_Position = projectionMatrix*v; float s = 9.0/d; gl_PointSize = clamp(s,1.5,7.0); vA = min(1.0,s/1.5)*smoothstep(.3,1.0,d)*(1.0-smoothstep(5.0,12.0,d))*(.4+.6*fract(position.x*91.0)); }`,
     fragmentShader: /* glsl */ `precision highp sampler2DShadow; uniform sampler2DShadow uF; varying vec3 vS; varying float vA;
-      void main(){ float r = length(gl_PointCoord-.5)*2.0; gl_FragColor = vec4(vec3(1.0,.72,.42)*1.1*vA*smoothstep(1.0,.0,r)*texture(uF, vec3(vS.xy,vS.z-.0006)), 1.0); }`,
+      void main(){ float r = length(gl_PointCoord-.5)*2.0; gl_FragColor = vec4(vec3(1.0,.72,.42)*.55*vA*smoothstep(1.0,.0,r)*texture(uF, vec3(vS.xy,vS.z-.0006)), 1.0); }`,
   });
   const pts = new THREE.Points(g, m);
   pts.frustumCulled = false;
@@ -266,7 +307,7 @@ export const createEnvironment: CreateEnvironment = (renderer, assets, map, q0):
     debris = createDebris(map, world, buildings.looks),
     decals = createDecals(),
     extras = createExtras(assets, map, sun.far),
-    volume = createVolume(map, world);
+    volume = createVolume(renderer, map, world);
   scene.add(
     createSky(assets.sky, shift),
     buildings.group,
@@ -456,6 +497,7 @@ export const createEnvironment: CreateEnvironment = (renderer, assets, map, q0):
         volAge = 1e9;
         volume.update([...dead]);
       }
+      volume.upload();
       lightView();
       U.uCamWorld.value = camera.matrixWorld;
       tmp.copy(camera.position);
