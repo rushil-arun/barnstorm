@@ -71,6 +71,7 @@ export interface ViewState {
   zip: boolean;
   climbing: boolean;
   held: PropKind | null;
+  heldId: number; // -1 when empty-handed
   lookDX: number;
   lookDY: number;
   velY: number;

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { Actors, CreateActors } from '../api.ts';
 import { SLOTS } from '../../shared/combat.ts';
-import type { V3 } from '../../shared/math.ts';
+import type { Quat, V3 } from '../../shared/math.ts';
 import { PROPS, type PropKind, propDef } from '../../shared/props.ts';
 import { World } from '../../shared/world.ts';
 import { Fx, surfaceOf } from './fx.ts';
@@ -14,12 +14,15 @@ import { Timers } from '../timers.ts';
 interface PropView {
   kind: PropKind;
   obj: THREE.Group;
+  p: V3; // where the simulation has it; the one in our hands is drawn elsewhere
+  q: Quat;
   fuse: number; // seconds left, or -1
   led: {
     mat: THREE.MeshStandardMaterial;
     ctx: CanvasRenderingContext2D;
     tex: THREE.CanvasTexture;
     shown: string;
+    on: boolean;
   } | null;
 }
 const RIM = () =>
@@ -34,7 +37,7 @@ const RIM = () =>
     vertexShader:
       'varying vec3 n; varying vec3 v; void main(){ vec4 p = modelViewMatrix * vec4(position,1.); n = normalMatrix * normal; v = -p.xyz; gl_Position = projectionMatrix * p; }',
     fragmentShader:
-      'uniform float k; varying vec3 n; varying vec3 v; void main(){ float f = pow(1. - abs(dot(normalize(n), normalize(v))), 2.6); gl_FragColor = vec4(vec3(1.,.86,.6) * (f * 1.1 + .035) * k, 1.); }',
+      'uniform float k; varying vec3 n; varying vec3 v; void main(){ float f = pow(1. - abs(dot(normalize(n), normalize(v))), 2.6); gl_FragColor = vec4(vec3(1.,.86,.6) * (f * .55 + .012) * k, 1.); }',
   });
 
 export const createActors: CreateActors = async (env, assets, map): Promise<Actors> => {
@@ -61,7 +64,8 @@ export const createActors: CreateActors = async (env, assets, map): Promise<Acto
     a = new THREE.Vector3(),
     b = new THREE.Vector3();
   let lit: number | null = null,
-    rimT = 0;
+    rimT = 0,
+    carried = -1; // the prop in our hands, or on its way out of them
   const vec = (p: V3) => new THREE.Vector3(...p);
   const floorAt = (p: THREE.Vector3) => {
     const h = ground.raycast([p.x, p.y + 0.35, p.z], [0, -1, 0], 30);
@@ -104,7 +108,7 @@ export const createActors: CreateActors = async (env, assets, map): Promise<Acto
     tex.colorSpace = THREE.SRGBColorSpace;
     mat.emissiveMap = tex;
     led.material = mat;
-    p.led = { mat, ctx: c.getContext('2d')!, tex, shown: '' };
+    p.led = { mat, ctx: c.getContext('2d')!, tex, shown: '', on: false };
   };
   const tickFuse = (p: PropView, dt: number) => {
     if (p.fuse < 0) return;
@@ -127,7 +131,11 @@ export const createActors: CreateActors = async (env, assets, map): Promise<Acto
       L.tex.needsUpdate = true;
     }
     const rate = p.fuse < 1.5 ? 9 : p.fuse < 3 ? 4.5 : 2;
-    L.mat.emissiveIntensity = (p.fuse * rate) % 1 > 0.5 ? 7 : 1.6;
+    const on = (p.fuse * rate) % 1 > 0.5;
+    // The timer may have landed face down, so the blink also shows on top.
+    if (on && !L.on && !view.lift) fx.beacon(a.copy(p.obj.position).setY(p.obj.position.y + 0.19));
+    L.on = on;
+    L.mat.emissiveIntensity = on ? 7 : 1.6;
   };
   // Draw one of everything during the first frames, too small to see: no shader compiles or texture uploads mid-fight.
   const warm = new THREE.Group();
@@ -168,7 +176,7 @@ export const createActors: CreateActors = async (env, assets, map): Promise<Acto
       obj.position.set(...p.p);
       obj.quaternion.set(...p.q);
       env.scene.add(obj);
-      props.set(p.id, { kind: p.kind, obj, fuse: -1, led: null });
+      props.set(p.id, { kind: p.kind, obj, p: p.p, q: p.q, fuse: -1, led: null });
       if (p.fuse !== undefined) arm(p.id, p.fuse);
     },
     removeProp(id, broken) {
@@ -178,9 +186,12 @@ export const createActors: CreateActors = async (env, assets, map): Promise<Acto
       drop(id);
     },
     poseProp(id, p, q) {
-      const o = props.get(id)?.obj;
-      o?.position.set(...p);
-      o?.quaternion.set(...q);
+      const o = props.get(id);
+      if (!o) return;
+      o.p = p;
+      o.q = q;
+      o.obj.position.set(...p);
+      o.obj.quaternion.set(...q);
     },
     propMesh: id => props.get(id)?.obj,
     armProp: arm,
@@ -214,7 +225,17 @@ export const createActors: CreateActors = async (env, assets, map): Promise<Acto
       for (const c of corpses) c.s.dispose();
       corpses.length = 0;
     },
-    updateView: (v, dt) => view.update(v, dt),
+    updateView(v, dt) {
+      view.update(v, dt);
+      if (v.heldId >= 0) carried = v.heldId;
+      const c = props.get(carried);
+      if (!c) return;
+      c.obj.position.set(...c.p);
+      c.obj.quaternion.set(...c.q);
+      view.inHand(c.obj);
+      c.obj.updateMatrixWorld(true);
+      if (view.lift === 0 && v.heldId < 0) carried = -1;
+    },
     viewFire: w => view.fire(w),
     viewThrow: () => view.throwProp(),
     viewKick: () => view.kick(),

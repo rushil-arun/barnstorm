@@ -6,7 +6,7 @@ import { createActors } from '../actors/index.ts';
 import { Rig, SIDES, grip } from '../actors/rig.ts';
 import { type WeaponId, SLOTS, WEAPONS, heldPose } from '../../shared/combat.ts';
 import { buildMap } from '../../shared/map.ts';
-import type { V3 } from '../../shared/math.ts';
+import { type V3, addScaled } from '../../shared/math.ts';
 import { type PropKind, propDef } from '../../shared/props.ts';
 import { type NetPlayer, PF, type RosterEntry } from '../../shared/protocol.ts';
 
@@ -134,7 +134,8 @@ export async function play(r: THREE.WebGLRenderer, A: Assets, q: URLSearchParams
       def = WEAPONS[w],
       warm = 80,
       at = num('t', 0),
-      ev = q.get('ev');
+      ev = q.get('ev'),
+      release = q.has('drop') ? warm + num('drop', 4) : Infinity;
     camera.position.set(0, 1.66, 0);
     camera.rotation.set(num('pitch', 0), num('yaw', 0), 0, 'YXZ');
     viewCamera.quaternion.copy(camera.quaternion);
@@ -155,13 +156,15 @@ export async function play(r: THREE.WebGLRenderer, A: Assets, q: URLSearchParams
         sprint: q.has('sprint'),
         zip: q.has('zip'),
         climbing: q.has('climb'),
-        held,
+        held: i > release ? null : held,
+        heldId: held && i <= release ? 1 : -1,
         lookDX: num('dx', 0),
         lookDY: 0,
         velY: 0,
       };
       if (held) {
         const p = heldPose(held, { p: [0, 0, 0], h: 1.8 }, camera.rotation.y, camera.rotation.x);
+        if (i > release) p.p[2] -= ((i - release) / 60) * propDef(held).throwSpeed;
         act.poseProp(1, p.p, p.q);
       }
       if (i === warm && q.has('fire')) {
@@ -213,7 +216,7 @@ export async function play(r: THREE.WebGLRenderer, A: Assets, q: URLSearchParams
     if (mode === 'players') {
       camera.fov = num('fov', 38);
       camera.updateProjectionMatrix();
-      const set = q.get('set') ?? 'idle',
+      const set = q.get('set') ?? (q.has('slip') ? 'slip' : 'idle'),
         yaw = num('yaw', Math.PI);
       const list: NetPlayer[] = [];
       const row = (os: Partial<NetPlayer>[]) =>
@@ -238,6 +241,9 @@ export async function play(r: THREE.WebGLRenderer, A: Assets, q: URLSearchParams
           { flags: PF.ALIVE | PF.CLIMB, v: [0, 3, 0] },
           { flags: PF.ALIVE | PF.ZIP, v: dir(0, 15) },
         ]);
+      const slip = num('slip', 0); // everyone walks at this speed; prints how fast planted feet slide
+      if (slip)
+        row([0, Math.PI / 4, Math.PI / 2, Math.PI].map(a => ({ v: dir(a, slip), h: q.has('low') ? 1.15 : 1.8 })));
       if (set === 'aim')
         row([
           { pitch: 0.9 },
@@ -255,13 +261,35 @@ export async function play(r: THREE.WebGLRenderer, A: Assets, q: URLSearchParams
         );
       for (const n of list)
         if (n.heldKind) act.addProp({ id: n.held, kind: n.heldKind, p: [0, 0, 0], q: [0, 0, 0, 1], holder: n.id });
+      const toes = new Map<THREE.Object3D, { p: THREE.Vector3; at: { y: number; v: number }[] }>();
+      const slipped = (dt: number) => {
+        scene.traverse(o => {
+          if (!/ToeBase$/.test(o.name)) return;
+          const p = new THREE.Vector3().setFromMatrixPosition(o.matrixWorld),
+            t = toes.get(o);
+          if (!t) return void toes.set(o, { p, at: [] });
+          t.at.push({ y: p.y, v: Math.hypot(p.x - t.p.x, p.z - t.p.z) / dt });
+          t.p = p;
+        });
+        const out = [...toes.values()].map(t => {
+          const low = Math.min(...t.at.map(a => a.y)),
+            vs = t.at
+              .filter(a => a.y < low + 0.02)
+              .map(a => a.v)
+              .sort((a, b) => a - b);
+          return `${(vs[vs.length >> 1] ?? 0).toFixed(2)}/${(vs[(vs.length * 0.8) | 0] ?? 0).toFixed(2)}`;
+        });
+        Object.assign(window, { slip: out.join(' ') });
+      };
       const d = num('d', 6.5),
         ca = num('ca', 0.25),
         tx = num('tx', 0);
       look([tx + Math.sin(ca) * d, num('cy', 1.5), Math.cos(ca) * d], [tx, num('ty', 0.95), 0]);
       end = num('n', 70);
       step = (dt, i) => {
+        if (slip) for (const n of list) n.p = addScaled(n.p, n.v, dt);
         act.updatePlayers(list, roster, 0, dt);
+        if (slip && i > 60) slipped(dt);
         for (const n of list)
           if (n.heldKind) {
             const p = heldPose(n.heldKind, n, n.yaw, n.pitch);

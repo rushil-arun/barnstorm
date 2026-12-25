@@ -769,6 +769,7 @@ export class Game {
         zip: this.move.zip >= 0,
         climbing: this.move.climbing,
         held: this.held,
+        heldId: this.heldId,
         lookDX: c.dx,
         lookDY: c.dy,
         velY: this.move.v[1],

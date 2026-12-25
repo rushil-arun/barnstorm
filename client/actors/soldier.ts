@@ -271,7 +271,7 @@ export class Soldier {
       this.legYaw = lerpAngle(this.legYaw, want, damp(11, dt));
     } else if (Math.abs(wrapAngle(this.yaw - this.legYaw)) > 0.85 || !ground)
       this.legYaw = lerpAngle(this.legYaw, this.yaw, damp(8, dt)); // stand still, turn the feet only when needed
-    this.twist = clamp(wrapAngle(this.yaw - this.legYaw), -1.3, 1.3);
+    this.twist = clamp(wrapAngle(this.yaw - this.legYaw), -1.75, 1.75);
     this.legYaw = this.yaw - this.twist;
     this.root.position.copy(this.pos);
     this.root.rotation.set(0, this.legYaw, 0);
@@ -289,15 +289,13 @@ export class Soldier {
     const s = this.speed * (1 - this.slide),
       still = 1 - clamp(s / 1.2, 0, 1),
       run = clamp((s - 2.4) / 2, 0, 1) * (1 - still),
-      walk = (1 - still) * (1 - run),
-      crouchStride = 1 - 0.15 * this.lowered;
+      walk = (1 - still) * (1 - run);
     this.act.Idle.setEffectiveWeight(still);
     this.act.Walk.setEffectiveWeight(walk);
     this.act.Run.setEffectiveWeight(run);
     const rate =
       ((s / (this.stride.walk * this.clipLen.walk)) * walk + (s / (this.stride.run * this.clipLen.run)) * run) /
-      Math.max(1e-3, walk + run) /
-      crouchStride;
+      Math.max(1e-3, walk + run);
     this.phase = (this.phase + rate * back * dt + 1) % 1;
     this.act.Walk.time = this.phase * this.clipLen.walk;
     this.act.Run.time = this.phase * this.clipLen.run;

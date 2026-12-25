@@ -142,6 +142,7 @@ class Sprites {
     p.rot = Math.random() * 6.28;
     p.r = p.g = p.b = p.a = p.life = 1;
     p.floor = false;
+    p.v.set(0, 0, 0);
     this.live.push(p);
     return p;
   }
@@ -716,6 +717,17 @@ export class Fx {
   fuse(at: V) {
     if (Math.random() < 0.7) this.spark(at, t2.set(rnd(1.2), Math.random() * 1.6, rnd(1.2)), 0.22, 0.004, 0.9);
     if (Math.random() < 0.25) this.smoke(at, t2.set(rnd(0.1), 0.4, rnd(0.1)), 0.025, 0.8, [0.6, 0.6, 0.6], 0.3, 0.22);
+  }
+  /** One red blink, seen from any side. */
+  beacon(at: V) {
+    const p = this.glow.emit();
+    p.p.copy(at);
+    p.life = 0.13;
+    p.size = 0.11;
+    p.frame = F.glow;
+    p.r = 3;
+    p.g = 0.12;
+    p.b = 0.04;
   }
   update(dt: number, camera: THREE.Camera) {
     this.eye.setFromMatrixPosition(camera.matrixWorld);

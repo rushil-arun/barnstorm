@@ -4,9 +4,9 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import type { Assets, Environment, ViewState } from '../api.ts';
 import { type WeaponId, heldPose } from '../../shared/combat.ts';
 import { clamp } from '../../shared/math.ts';
-import type { PropKind } from '../../shared/props.ts';
+import { type PropKind, propDef } from '../../shared/props.ts';
 import { propGrip } from './grips.ts';
-import { type Grip, Rig, SIDES, type Side, grip, lerpGrip } from './rig.ts';
+import { type Grip, Rig, SIDES, type Side, grip, lerpGrip, short } from './rig.ts';
 import { type Weapon, weapon } from './weapons.ts';
 
 /** Critically tunable spring; `x` chases `to`. */
@@ -37,11 +37,11 @@ interface Pose {
 const HIP: Record<WeaponId, Pose> = {
   rifle: { p: [0.17, -0.17, -0.57], r: [0.07, 0.12, -0.05] },
   shotgun: { p: [0.17, -0.155, -0.42], r: [0.065, 0.12, -0.05] },
-  pistol: { p: [0.125, -0.14, -0.43], r: [0.05, 0.1, -0.03] },
+  pistol: { p: [0.125, -0.14, -0.47], r: [0.05, 0.1, -0.03] },
   hatchet: { p: [0.2, -0.2, -0.45], r: [0.12, 0.75, 0.22] },
   grenade: { p: [0.2, -0.15, -0.5], r: [-0.2, 0.5, -0.14] },
 };
-const ADS_Z: Record<WeaponId, number> = { rifle: -0.4, shotgun: -0.22, pistol: -0.38, hatchet: -0.45, grenade: -0.43 };
+const ADS_Z: Record<WeaponId, number> = { rifle: -0.4, shotgun: -0.22, pistol: -0.46, hatchet: -0.45, grenade: -0.43 };
 const KICK: Record<WeaponId, { z: number; pitch: number; roll: number }> = {
   rifle: { z: 2.1, pitch: 3.6, roll: 1 },
   shotgun: { z: 3.6, pitch: 8, roll: 1.6 },
@@ -57,12 +57,19 @@ const SHOULDER: Record<Side, THREE.Vector3> = {
   Left: new THREE.Vector3(-0.2, -0.3, -0.1),
   Right: new THREE.Vector3(0.23, -0.29, 0.1),
 };
+/** Which way each forearm runs from the hand, in view space: out of the picture, clear of the weapon and its sights. */
+const ELBOW: Partial<Record<WeaponId, Partial<Record<Side, [number, number, number]>>>> = {
+  shotgun: { Left: [-0.8, -0.36, 0.45] },
+  pistol: { Left: [-0.5, -0.75, 0.55], Right: [0.5, -0.75, 0.55] },
+};
 const m4 = new THREE.Matrix4(),
   m4b = new THREE.Matrix4(),
   v1 = new THREE.Vector3(),
   v2 = new THREE.Vector3(),
   q1 = new THREE.Quaternion(),
-  one = new THREE.Vector3(1, 1, 1);
+  one = new THREE.Vector3(1, 1, 1),
+  held = new THREE.Object3D();
+const inView = (k: PropKind) => propDef(k).h[0] <= 0.42 && propDef(k).h[1] <= 0.3;
 
 export class ViewModel {
   readonly root = new THREE.Group();
@@ -93,6 +100,10 @@ export class ViewModel {
   private wasGrounded = true;
   private lastVelY = 0;
   visible = true;
+  /** 0..1: how far the carried prop has moved from its simulated pose up into view. */
+  lift = 0;
+  private handP = new THREE.Vector3(); // that place, relative to the world camera
+  private handQ = new THREE.Quaternion();
 
   constructor(env: Environment, A: Assets) {
     this.env = env;
@@ -135,6 +146,7 @@ export class ViewModel {
     (skin.material as THREE.MeshStandardMaterial).metalness = 0;
     this.rig = new Rig(skin);
     this.rig.poseBind();
+    slim(this.rig);
     for (const s of SIDES) {
       // slimmer cuffs, so they never hide the weapon
       this.rig.bones[`${s}ForeArm`].scale.setScalar(0.84);
@@ -193,6 +205,31 @@ export class ViewModel {
     out.y *= k;
     return out.applyMatrix4(this.env.camera.matrixWorld);
   }
+  /** Small props are carried below the picture in the simulation; draw them where the hands can be seen. */
+  private raise(s: ViewState, dt: number, x: number, y: number) {
+    const up = !!s.held && inView(s.held);
+    this.lift = clamp(this.lift + (up ? dt / 0.2 : -dt / 0.16), 0, 1);
+    const kind = s.held ?? this.lastHeld;
+    if (!kind || !inView(kind)) return void (this.lift = 0);
+    const [, h, z] = propDef(kind).h,
+      near = 0.42,
+      edge = Math.tan((this.env.camera.getEffectiveFOV() * Math.PI) / 360) * near; // bottom of the picture
+    this.handP.set(
+      x,
+      // the top third shows, and never rises to the crosshair
+      Math.min(-edge - h / 3, -0.16 * (near + 2 * z) - h) + y,
+      -near - z - (this.thrown < 0.3 ? window01(this.thrown / 0.3, 0, 1, 0.45) * 0.3 : 0),
+    );
+    this.handQ.setFromAxisAngle(X, 0.1);
+  }
+  /** Moves a prop from its simulated pose towards the hands. */
+  inHand(o: THREE.Object3D) {
+    if (!this.lift) return;
+    const k = ease(this.lift),
+      cam = this.env.camera;
+    o.position.lerp(v1.copy(this.handP).applyMatrix4(cam.matrixWorld), k);
+    o.quaternion.slerp(q1.setFromRotationMatrix(cam.matrixWorld).multiply(this.handQ), k);
+  }
   private fovRatio() {
     const t = (c: THREE.PerspectiveCamera) => Math.tan((c.getEffectiveFOV() * Math.PI) / 360);
     return t(this.env.camera) / t(this.env.viewCamera);
@@ -242,6 +279,7 @@ export class ViewModel {
       bx = Math.cos(this.bob) * 0.0065 * amp * (1 + sprint),
       by = -Math.abs(Math.sin(this.bob)) * 0.0075 * amp * (1 + 0.8 * sprint) + 0.004 * amp,
       breathe = Math.sin(this.time * 1.5) * 0.0017 * (1 - 0.75 * ads);
+    this.raise(s, dt, bx * 0.8 + sx * 0.25, by * 0.8 + breathe + bounce * 0.12 + sy * 0.2);
     // ---- weapon frame
     const hip = HIP[w.id],
       rec = this.z.step(dt),
@@ -349,7 +387,7 @@ export class ViewModel {
         rg = lerpGrip(R, this.gripWorld(c.Right, this.root.matrixWorld), carry);
         lg = lerpGrip(L, this.gripWorld(c.Left, this.root.matrixWorld), carry);
       }
-      this.poseArms({ Left: lg, Right: rg }, sx, bounce);
+      this.poseArms({ Left: lg, Right: rg }, sx, bounce, (1 - carry) * (1 - hang));
     }
     this.animateKick();
   }
@@ -371,14 +409,19 @@ export class ViewModel {
       eye = v2.setFromMatrixPosition(cam.matrixWorld),
       h = s.crouch ? 1.15 : 1.8,
       pose = heldPose(kind, { p: [eye.x, eye.y + 0.14 - h, eye.z], h }, yaw, pitch);
-    m4.compose(new THREE.Vector3(...pose.p), q1.set(...pose.q), one).premultiply(m4b.copy(cam.matrixWorld).invert());
+    held.position.set(...pose.p);
+    held.quaternion.set(...pose.q);
+    this.inHand(held);
+    m4.compose(held.position, held.quaternion, one).premultiply(m4b.copy(cam.matrixWorld).invert());
     const k = 1 / this.fovRatio(),
       out = {} as Record<Side, Grip>;
     for (const side of SIDES) {
-      const g = this.gripWorld(propGrip(kind, side), m4);
+      const at = propGrip(kind, side);
+      if (inView(kind)) at.p.y += propDef(kind).h[1] * 0.75 * ease(this.lift); // up to where they show
+      const g = this.gripWorld(at, m4);
       g.p.x *= k;
       g.p.y *= k;
-      if (this.thrown < 0.3) g.p.z -= window01(this.thrown / 0.3, 0, 1, 0.45) * 0.3;
+      if (this.thrown < 0.3 && !this.lift) g.p.z -= window01(this.thrown / 0.3, 0, 1, 0.45) * 0.3;
       out[side] = g;
     }
     return out;
@@ -392,7 +435,8 @@ export class ViewModel {
       index: g.index,
     };
   }
-  private poseArms(g: Record<Side, Grip>, sx: number, bounce: number) {
+  /** `aim` (0..1) sends the forearms along ELBOW instead of letting the shoulders decide. */
+  private poseArms(g: Record<Side, Grip>, sx: number, bounce: number, aim: number) {
     const rig = this.rig!;
     for (const s of SIDES) {
       const arm = rig.bones[`${s}Arm`],
@@ -401,12 +445,23 @@ export class ViewModel {
           .add(v1.set(sx * 0.2, bounce * 0.1, 0))
           .applyMatrix4(this.root.matrixWorld);
       // Reach further by letting the unseen shoulder move forward.
-      const gap = g[s].p.distanceTo(at) - 0.4;
+      const gap = g[s].p.distanceTo(at) - (this.cur.id === 'rifle' ? 0.4 + 0.1 * aim : 0.4); // the rifle's fore-end wants a nearly straight arm
       if (gap > 0) at.lerp(g[s].p, clamp(gap / g[s].p.distanceTo(at), 0, 0.6));
+      const out = s === 'Left' ? -1 : 1,
+        pole = v2
+          .set(out * 0.58, -1, 0.15)
+          .transformDirection(this.root.matrixWorld)
+          .clone();
+      const way = ELBOW[this.cur.id]?.[s];
+      if (way && aim > 0) {
+        const elbow = new THREE.Vector3(...way).setLength(0.24),
+          up = elbow.clone().add(v1.set(out * 0.05, 0.02, 0.27)); // wrist -> elbow -> shoulder
+        at.lerp(up.applyQuaternion(this.root.quaternion).add(g[s].p), aim);
+        pole.lerp(elbow.applyQuaternion(this.root.quaternion).normalize(), aim);
+      }
       arm.parent!.updateWorldMatrix(true, false);
       arm.position.copy(arm.parent!.worldToLocal(at));
       arm.updateWorldMatrix(false, true);
-      const pole = v2.set(s === 'Left' ? -0.55 : 0.6, -1, 0.15).transformDirection(this.root.matrixWorld);
       rig.hand(s, g[s], IDENTITY, pole);
       // The rest of the arm, running out of the picture behind the camera.
       const away = v1
@@ -482,6 +537,40 @@ export class ViewModel {
     b.toBind('RightUpLeg', 'RightLeg', 'RightFoot', 'RightToeBase');
     up.position.copy(up.parent!.worldToLocal(hip));
     b.ik('RightUpLeg', 'RightLeg', 'RightFoot', foot, v2.set(0, 1, -0.3).transformDirection(this.root.matrixWorld));
+  }
+}
+/** Takes the flare out of the suit's cuffs: forearm cloth is drawn in towards the bone, down to a tapered tube. */
+function slim(rig: Rig) {
+  const g = rig.skin.geometry,
+    pos = (g.attributes.position = g.attributes.position.clone()),
+    names = rig.skin.skeleton.bones.map(b => short(b.name)),
+    toBind = rig.skin.bindMatrix,
+    back = toBind.clone().invert(),
+    p = new THREE.Vector3(),
+    on = new THREE.Vector3();
+  for (const s of SIDES) {
+    const a = new THREE.Vector3().setFromMatrixPosition(rig.bind[`${s}ForeArm`]),
+      axis = new THREE.Vector3().setFromMatrixPosition(rig.bind[`${s}Hand`]).sub(a),
+      len = axis.length();
+    axis.normalize();
+    for (let i = 0; i < pos.count; i++) {
+      let k = 0;
+      for (let c = 0; c < 4; c++)
+        if (new RegExp(`^${s}(Arm|ForeArm)$`).test(names[g.attributes.skinIndex.getComponent(i, c)]))
+          k += g.attributes.skinWeight.getComponent(i, c);
+      if (!k) continue;
+      p.fromBufferAttribute(pos, i).applyMatrix4(toBind);
+      const t = p.clone().sub(a).dot(axis);
+      on.copy(a).addScaledVector(axis, t);
+      const r = p.distanceTo(on),
+        R = len * (0.225 - 0.09 * clamp(t / len, 0, 1));
+      if (r < 1e-6) continue;
+      p.sub(on)
+        .multiplyScalar(1 + k * ((R * Math.tanh(r / R)) / r - 1))
+        .add(on)
+        .applyMatrix4(back);
+      pos.setXYZ(i, p.x, p.y, p.z);
+    }
   }
 }
 /** Unit-long tapered arm along +y with a rounded start. */
