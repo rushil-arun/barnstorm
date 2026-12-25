@@ -283,7 +283,7 @@ export class Soldier {
     this.carry += ((n.held >= 0 || climb ? 1 : 0) - this.carry) * damp(16, dt);
     this.recoil = Math.max(0, this.recoil - dt * 7);
     this.reloadT = f & PF.RELOAD ? this.reloadT + dt : 0;
-    const sprint = zip || (this.speed > 6 && !(f & (PF.ADS | PF.FIRE)) && this.recoil <= 0) ? 1 : 0;
+    const sprint = zip || (this.speed > 6 && !sliding && !(f & (PF.ADS | PF.FIRE)) && this.recoil <= 0) ? 1 : 0;
     this.ready += (sprint - this.ready) * damp(9, dt);
     // ---- clip blend, with playback rate matched to the ground so feet stay planted
     const s = this.speed * (1 - this.slide),
@@ -445,11 +445,16 @@ export class Soldier {
     const long = id === 'rifle' || id === 'shotgun';
     if (this.ready > 0.01 && this.carry < 0.5) {
       const r = this.ready;
-      q.copy(aim)
-        .slerp(yawQ, r)
-        .multiply(long ? E(-0.42 * r, 0.75 * r, 0.1 * r) : E(-0.5 * r, 0.1 * r, 0));
-      if (long) at.lerp(v1.set(0.17, -0.3, -0.52), r);
-      else at.lerp(v1.set(0.2, -0.32, -0.32), r);
+      if (long) {
+        // Low ready: right hand by the hip, barrel across the body (or hanging at the side on a zip line).
+        q.slerp(yawQ, r).multiply(zip ? E(-0.95 * r, 0.1 * r, 0) : E(-0.3 * r, 1.0 * r, 0.25 * r));
+        const low = v2.copy(w.right.p).applyQuaternion(q2.copy(aim).invert().multiply(q)).negate();
+        low.add(v1.set(0.24, zip ? -0.5 : -0.4, zip ? -0.12 : -0.2));
+        at.lerp(low, r);
+      } else {
+        q.slerp(yawQ, r).multiply(E(-0.5 * r, 0.1 * r, 0));
+        at.lerp(v1.set(0.2, -0.32, -0.32), r);
+      }
     }
     if (this.reloadT > 0 && long) q.multiply(E(0.12, 0, 0.35));
     at.z += this.recoil * (long ? 0.045 : 0.02);
@@ -460,7 +465,7 @@ export class Soldier {
       // hands are full: weapon goes on the back
       this.gun.position
         .copy(chest)
-        .add(v1.set(long ? 0.02 : 0.2, long ? -0.36 : -0.52, long ? 0.24 : 0.06).applyQuaternion(yawQ));
+        .add(v1.set(long ? 0.02 : 0.2, long ? -0.36 : -0.52, long ? 0.2 : 0.06).applyQuaternion(yawQ));
       this.gun.quaternion.copy(yawQ).multiply(long ? E(1.35, 0, 0.45) : E(-1.4, 0, 0));
     }
     // gun is a child of root: convert world to local

@@ -43,7 +43,7 @@ void main() {
 const FRAG = /* glsl */ `
 uniform sampler2D map; uniform vec3 sunV; uniform vec3 sunC; uniform vec3 ambC; uniform float additive;
 varying vec2 vUv; varying vec2 vLocal; varying vec4 vCol; varying float vHeat; varying float vRot; varying float vH;
-vec3 fire(float t) { return vec3(1.0, 0.30, 0.055) * t * 5.0 + vec3(1.0, 0.62, 0.22) * pow(t, 3.0) * 14.0 + vec3(0.7, 0.8, 1.0) * pow(t, 7.0) * 16.0; }
+vec3 fire(float t) { return vec3(1.0, 0.20, 0.02) * t * 2.6 + vec3(1.0, 0.45, 0.08) * pow(t, 2.5) * 4.6 + vec3(1.0, 0.85, 0.6) * pow(t, 8.0) * 9.0; }
 void main() {
   vec4 t = texture2D(map, vUv); float a = t.a * vCol.a; if (a < 0.003) discard;
   if (additive > 0.5) { gl_FragColor = vec4(vCol.rgb * t.rgb * a, 1.0);
@@ -55,7 +55,7 @@ void main() {
   vec3 n = normalize(vec3(p + (t.rg - 0.5) * 1.5, 0.75)); float d = dot(n, sunV);
   vec3 lit = ambC * (0.75 + 0.25 * n.y) + sunC * (clamp(d * 0.6 + 0.4, 0.0, 1.0) * 0.8 + pow(clamp(-sunV.z, 0.0, 1.0), 4.0) * (1.0 - a) * 0.9) * mix(1.0, 0.65, t.b);
   vec3 c = vCol.rgb * lit * (0.72 + 0.4 * t.b);
-  float h = clamp(vHeat * (0.35 + t.b * 1.25) - 0.18, 0.0, 1.0);
+  float h = clamp(vHeat * (0.15 + t.b * 1.7) - 0.28, 0.0, 1.0);
   gl_FragColor = vec4(c * (1.0 - h) + fire(h), a);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
@@ -179,7 +179,9 @@ class Sprites {
     for (let i = 0; i < n; i++) {
       const p = L[i],
         t = p.age / p.life,
-        fade = (p.fadeIn > 0 ? Math.min(1, p.age / p.fadeIn) : 1) * (this.additive ? 1 - t : (1 - t) ** 1.7);
+        fade =
+          (p.fadeIn > 0 ? Math.min(1, p.age / p.fadeIn) : 1) *
+          (this.additive ? (1 - t) ** (p.frame === F.glow ? 2.5 : 1) : (1 - t) ** 1.7);
       pa[i * 4] = p.p.x;
       pa[i * 4 + 1] = p.p.y;
       pa[i * 4 + 2] = p.p.z;
@@ -190,16 +192,18 @@ class Sprites {
       ca[i * 4 + 3] = p.a * fade;
       ma[i * 4] = p.rot;
       ma[i * 4 + 1] = p.frame;
-      ma[i * 4 + 2] = p.heat * Math.max(0, 1 - t * 2.1);
+      ma[i * 4 + 2] = p.heat * Math.max(0, 1 - t * 1.35);
       ma[i * 4 + 3] = 0;
       xa[i * 3] = p.v.x * p.stretch;
       xa[i * 3 + 1] = p.v.y * p.stretch;
       xa[i * 3 + 2] = p.v.z * p.stretch;
     }
-    this.geo.instanceCount = n;
+    // Never draw nothing: the driver builds its pipeline on the first real draw, which must not be the first explosion.
+    if (!n) pa[3] = ca[3] = 0;
+    this.geo.instanceCount = Math.max(n, 1);
     for (const a of [this.pos, this.col, this.misc, this.axis]) {
       a.clearUpdateRanges();
-      a.addUpdateRange(0, n * a.itemSize);
+      a.addUpdateRange(0, Math.max(n, 1) * a.itemSize);
       a.needsUpdate = true;
     }
   }
@@ -256,7 +260,7 @@ function atlas(): THREE.Texture {
         } else if (f < F.blood) a = sm(0.02, 0.12, fbm(u * 5 + ox, v * 5) - 0.32 - r * 0.42);
         else if (f === F.blood) a = sm(0.0, 0.2, fbm(u * 3.4 + ox, v * 3.4) - 0.2 - r * 0.42) * 0.9;
         else if (f === F.glow) {
-          a = Math.pow(Math.max(0, 1 - r), 2.4);
+          a = Math.pow(Math.max(0, 1 - r * r), 2) * Math.exp(-r * r * 5.5);
           n = 1;
         } else if (f < F.star) {
           const lump = fbm(u * 1.7 + ox + 3, v * 1.7 + 31);
@@ -616,7 +620,7 @@ export class Fx {
         2.5 * k,
       );
       p.frame = F.fire + ((Math.random() * 4) | 0);
-      p.heat = 0.85 + Math.random() * 0.5;
+      p.heat = 0.62 + Math.random() * 0.42;
       p.drag = 3.4;
       p.grav = -1.7;
       p.fadeIn = 0.01;
@@ -630,9 +634,9 @@ export class Fx {
           t1,
           t2,
           (0.55 + Math.random() * 0.5) * k,
-          3.4 + Math.random() * 2.2,
+          4.6 + Math.random() * 2.8,
           [s, s * 0.95, s * 0.9],
-          0.62,
+          0.78,
           1.3 * k,
         );
       p.drag = 1.1;
@@ -649,8 +653,8 @@ export class Fx {
         t2.set(Math.cos(a) * s, 0.5 + Math.random(), Math.sin(a) * s),
         0.35 * k,
         1.9,
-        [0.4, 0.32, 0.23],
-        0.42,
+        [0.34, 0.27, 0.19],
+        0.3,
         1.7 * k,
       ).drag = 3;
     }
