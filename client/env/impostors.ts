@@ -7,7 +7,12 @@ export interface Impostor {
   /** Card width, height and lowest point in metres at scale 1. */
   size: [number, number, number];
 }
-export function bakeImpostor(renderer: THREE.WebGLRenderer, tree: THREE.Object3D, tint: string, yaw = 0): Impostor {
+export async function bakeImpostor(
+  renderer: THREE.WebGLRenderer,
+  tree: THREE.Object3D,
+  tint: string,
+  yaw = 0,
+): Promise<Impostor> {
   tree.rotation.y = yaw;
   tree.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(tree),
@@ -38,6 +43,10 @@ export function bakeImpostor(renderer: THREE.WebGLRenderer, tree: THREE.Object3D
   rt.texture.anisotropy = 4;
   const was = renderer.getRenderTarget();
   renderer.setRenderTarget(rt);
+  const ready = renderer.compileAsync(scene, cam);
+  renderer.setRenderTarget(was);
+  await ready;
+  renderer.setRenderTarget(rt);
   renderer.setClearColor(0, 0);
   renderer.clear();
   renderer.render(scene, cam);
@@ -50,6 +59,7 @@ export function bakeImpostor(renderer: THREE.WebGLRenderer, tree: THREE.Object3D
   });
   material.onBeforeCompile = s => {
     s.uniforms.uTrans = { value: 0.55 };
+    s.uniforms.uCrown = { value: new THREE.Vector4(r, box.min.y + h * 0.6, h * 0.5, 0) }; // uniforms, so all trees share one program
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vQ; varying vec3 vR, vTone;')
       .replace(
@@ -60,7 +70,10 @@ export function bakeImpostor(renderer: THREE.WebGLRenderer, tree: THREE.Object3D
       )
       .replace('#include <worldpos_vertex>', 'vec4 worldPosition = vec4(transformed,1.0);');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vQ; varying vec3 vR, vTone; uniform float uTrans;')
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec2 vQ; varying vec3 vR, vTone; uniform float uTrans; uniform vec4 uCrown;',
+      )
       // The baked colour is premultiplied by coverage at the edges.
       .replace(
         '#include <map_fragment>',
@@ -68,12 +81,12 @@ export function bakeImpostor(renderer: THREE.WebGLRenderer, tree: THREE.Object3D
       )
       .replace(
         '#include <normal_fragment_begin>',
-        `vec2 e = vec2(vQ.x/${r.toFixed(2)}, (vQ.y-${(box.min.y + h * 0.6).toFixed(2)})/${(h * 0.5).toFixed(2)}); vec3 fw = cross(vR, vec3(0.0,1.0,0.0));
+        `vec2 e = vec2(vQ.x/uCrown.x, (vQ.y-uCrown.y)/uCrown.z); vec3 fw = cross(vR, vec3(0.0,1.0,0.0));
         vec3 wn = normalize(vR*e.x*1.1 + vec3(0.0,e.y*.8+.25,0.0) - fw*sqrt(max(.05,1.0-dot(e,e)))*-1.0); vec3 normal = normalize((viewMatrix*vec4(wn,0.0)).xyz); vec3 nonPerturbedNormal = normal;`,
       )
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + TRANS);
   };
-  material.customProgramCacheKey = () => `impostor${r}|${h}|${yaw}`;
+  material.customProgramCacheKey = () => 'impostor';
   return { material, size: [r * 2, h, box.min.y] };
 }
 export function impostorMesh(I: Impostor, list: THREE.Matrix4[]): THREE.InstancedMesh {

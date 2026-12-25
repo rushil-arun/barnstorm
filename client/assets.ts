@@ -20,13 +20,24 @@ export const loadAssets: LoadAssets = async (renderer, onProgress) => {
     onProgress(Math.min(0.97, got / total), label);
   };
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  const texL = new THREE.TextureLoader(),
-    gltfL = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  // Bitmaps decode off the main thread; an <img> would decode during its first upload, in the middle of a frame.
+  const bitmaps = new THREE.ImageBitmapLoader().setOptions({
+    imageOrientation: 'flipY',
+    premultiplyAlpha: 'none',
+    colorSpaceConversion: 'none',
+  });
+  const image = async (url: string) => {
+    const t = new THREE.Texture(await bitmaps.loadAsync(url));
+    t.flipY = false;
+    t.needsUpdate = true;
+    return t;
+  };
+  const gltfL = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const texs = new Map<string, PbrSet>(),
     gltfs = new Map<string, GLTF>();
   let hdr!: THREE.DataTexture, sky!: THREE.Texture;
   const tex = async (n: string, m: 'diff' | 'nor' | 'arm') => {
-    const t = await texL.loadAsync(`/assets/tex/${n}_${m}.webp`);
+    const t = await image(`/assets/tex/${n}_${m}.webp`);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = aniso;
     t.colorSpace = m === 'diff' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
@@ -52,7 +63,7 @@ export const loadAssets: LoadAssets = async (renderer, onProgress) => {
       hdr = t as THREE.DataTexture;
       step('hdr/sky.hdr', 'Sky');
     }),
-    texL.loadAsync('/assets/hdr/sky.webp').then(t => {
+    image('/assets/hdr/sky.webp').then(t => {
       t.colorSpace = THREE.NoColorSpace;
       t.mapping = THREE.EquirectangularReflectionMapping;
       t.wrapS = THREE.RepeatWrapping;

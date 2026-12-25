@@ -29,14 +29,60 @@ const P = new URLSearchParams(location.search),
   info = document.getElementById('i')!,
   r = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 document.body.append(r.domElement);
+if (new URLSearchParams(location.search).has('cold')) {
+  // Defeats the browser's shader cache: a fresh constant in every program makes this a first visit.
+  const gl = r.getContext(),
+    source = gl.shaderSource.bind(gl),
+    create = gl.createShader.bind(gl),
+    verts = new WeakSet<WebGLShader>(), // asking the GL for a shader's type would stall on every compile
+    k = (Math.random() * 1e6 + 1e6).toFixed(3);
+  gl.createShader = type => {
+    const s = create(type);
+    if (s && type === gl.VERTEX_SHADER) verts.add(s);
+    return s;
+  };
+  gl.shaderSource = (s, src) => {
+    const vert = verts.has(s),
+      i = src.lastIndexOf('void main');
+    const body = src.indexOf('{', i) + 1;
+    source(
+      s,
+      src.slice(0, body) +
+        (vert ? ` if (gl_VertexID < -${k.slice(0, 7)}) return;` : ` if (gl_FragCoord.x < -${k}) discard;`) +
+        src.slice(body),
+    );
+  };
+}
+const long: string[] = [];
+new PerformanceObserver(l => {
+  for (const e of l.getEntries()) if (e.duration > 100) long.push(`${e.startTime.toFixed(0)}+${e.duration.toFixed(0)}`);
+}).observe({ type: 'longtask', buffered: true });
 const map = buildMap(),
   world = new World(map),
   assets = await loadAssets(r, (f, l) => {
     info.textContent = `${Math.round(f * 100)}% ${l}`;
   }),
   t0 = performance.now(),
-  env: Environment = createEnvironment(r, assets, map, (P.get('q') as Quality | null) ?? 'high'),
+  env: Environment = await createEnvironment(r, assets, map, (P.get('q') as Quality | null) ?? 'high'),
   built = performance.now() - t0;
+await env.warm();
+const warmed = new Set(r.info.programs?.map(p => p.id)),
+  slow: string[] = [];
+if (P.has('trace')) {
+  // Which GL calls block during the first frame?
+  const gl = r.getContext() as unknown as Record<string, unknown>;
+  for (const k in gl) {
+    const f = gl[k];
+    if (typeof f !== 'function') continue;
+    gl[k] = (...a: unknown[]) => {
+      const t = performance.now(),
+        out = (f as (...a: unknown[]) => unknown).apply(gl, a),
+        ms = performance.now() - t;
+      if (ms > 4) slow.push(`${k} ${ms.toFixed(0)} @${t.toFixed(0)}`);
+      return out;
+    };
+  }
+}
 let yaw = 0,
   pitch = 0;
 const c = env.camera,
@@ -107,6 +153,7 @@ const bench = (n = 30) => {
     ...env.stats(),
   };
 };
+performance.mark('env:end');
 Object.assign(window, {
   dev: {
     view,
@@ -116,6 +163,9 @@ Object.assign(window, {
     r,
     THREE,
     TIERS,
+    long,
+    slow,
+    late: () => r.info.programs?.filter(p => !warmed.has(p.id)).map(p => `${p.name} ${p.cacheKey.slice(0, 160)}`),
     cams: Object.keys(CAMS),
     look: (y: number, p: number) => {
       yaw = y;

@@ -1,6 +1,7 @@
 /** Global lighting: patches three's shader chunks so EVERY lit material (buildings, props, players, first-person gun)
  *  gets the same two-cascade sun shadow and the same baked sky-visibility / sun-bounce volume. */
 import * as THREE from 'three';
+import { noiseData } from './noise.ts';
 import type { V3 } from '../../shared/math.ts';
 
 export const SUN_AZ: V3 = [0.5, 0, 1]; // horizontal direction towards the sun, chosen so light rakes through the barn
@@ -22,39 +23,9 @@ volTex.minFilter = volTex.magFilter = THREE.LinearFilter;
 volTex.unpackAlignment = 1;
 volTex.needsUpdate = true;
 
-/** Tileable multi-octave value noise in four decorrelated channels. */
+/** The shared noise tile as a texture. */
 export const noiseTex = (() => {
-  const N = 256,
-    d = new Uint8Array(N * N * 4);
-  let s = 99;
-  const rnd = () => ((s = (Math.imul(s ^ (s >>> 15), 2246822519) + 0x9e3779b9) | 0) >>> 0) / 4294967296;
-  for (let c = 0; c < 4; c++) {
-    const f = new Float32Array(N * N);
-    let tot = 0;
-    for (let o = 0, per = 4 + c, a = 1; o < 6 && per <= 128; o++, per *= 2, a *= 0.55) {
-      const g = Float32Array.from({ length: per * per }, rnd);
-      tot += a;
-      for (let y = 0; y < N; y++)
-        for (let x = 0; x < N; x++) {
-          const u = (x / N) * per,
-            v = (y / N) * per,
-            i = u | 0,
-            j = v | 0,
-            fx = u - i,
-            fy = v - j,
-            sx = fx * fx * (3 - 2 * fx),
-            sy = fy * fy * (3 - 2 * fy),
-            i1 = (i + 1) % per,
-            j1 = (j + 1) % per;
-          f[y * N + x] +=
-            a *
-            ((g[j * per + i] * (1 - sx) + g[j * per + i1] * sx) * (1 - sy) +
-              (g[j1 * per + i] * (1 - sx) + g[j1 * per + i1] * sx) * sy);
-        }
-    }
-    for (let i = 0; i < N * N; i++) d[i * 4 + c] = Math.max(0, Math.min(255, ((f[i] / tot - 0.5) * 1.7 + 0.5) * 255));
-  }
-  const t = new THREE.DataTexture(d, N, N);
+  const t = new THREE.DataTexture(noiseData, 256, 256);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.magFilter = THREE.LinearFilter;

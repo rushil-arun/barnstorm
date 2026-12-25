@@ -15,7 +15,12 @@ import { yawQuat } from '../shared/math.ts';
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 let net: Net | null = null,
   game: Game | null = null,
-  menuT = 0;
+  menuT = 0,
+  lightUp = () => undefined as void;
+/** Resolves once every shader is ready. The menu works before that; a match waits for it. */
+const lit = new Promise<void>(ok => (lightUp = ok));
+let isLit = false,
+  joining = false;
 const snd = createAudio();
 async function join(how: 'create' | 'code' | 'quick' | 'practice', mode: Mode, name: string, code?: string) {
   snd.unlock();
@@ -35,6 +40,12 @@ async function join(how: 'create' | 'code' | 'quick' | 'practice', mode: Mode, n
   }));
   try {
     await n.ready;
+    if (!isLit) {
+      joining = true;
+      await lit;
+      joining = false;
+      if (net !== n) return;
+    }
     n.send({ t: 'join', name, mode, how, code });
   } catch (e) {
     if (net === n) {
@@ -108,7 +119,9 @@ const assets = await loadAssets(renderer, (f, l) => ui.loading(f * 0.85, l));
 performance.mark('bs:assets');
 ui.loading(0.88, 'Raising the barn');
 await new Timers().sleep(30);
-const env = createEnvironment(renderer, assets, map, ui.settings.quality);
+const env = await createEnvironment(renderer, assets, map, ui.settings.quality, f =>
+  ui.loading(0.88 + f * 0.1, 'Raising the barn'),
+);
 performance.mark('bs:env');
 const act = await createActors(env, assets, map);
 performance.mark('bs:actors');
@@ -125,9 +138,18 @@ function showcase() {
 addEventListener('resize', size);
 size();
 showcase();
-performance.mark('bs:ready');
+performance.mark('bs:menu');
+canvas.style.opacity = '0';
 ui.loaded();
 ui.menu();
+await env.warm(f => {
+  if (joining && net) ui.loading(f, 'Lighting the lanterns');
+});
+isLit = true;
+lightUp();
+performance.mark('bs:ready');
+canvas.style.transition = 'opacity 0.9s';
+canvas.style.opacity = '1';
 let last = performance.now(),
   fps = 60,
   statT = 0;

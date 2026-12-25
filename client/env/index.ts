@@ -1,15 +1,17 @@
 import * as THREE from 'three';
 import type { Assets, CreateEnvironment, Environment, Quality } from '../api.ts';
 import { BARN, type GameMap, type Mat, NOT_DRAWN } from '../../shared/map.ts';
+import { Timers } from '../timers.ts';
 import { World } from '../../shared/world.ts';
 import type { V3 } from '../../shared/math.ts';
 import { patchThree, processSky, SKY_GLSL, sunDir, U, VOL, volTex } from './lighting.ts';
 import { createBuildings } from './buildings.ts';
-import { createGround } from './ground.ts';
+import { createGround, startMask } from './ground.ts';
 import { createGrass } from './grass.ts';
 import { createFoliage } from './foliage.ts';
 import { createDebris } from './debris.ts';
 import { createDecals } from './decals.ts';
+import { compilePasses, warmUp } from './warm.ts';
 import { createPost, type PostQuality } from './post.ts';
 
 interface Tier extends PostQuality {
@@ -24,6 +26,9 @@ export const TIERS: Record<Quality, Tier> = {
   high: { near: 2048, far: 4096, grass: 1, dpr: 1.15, msaa: 2, ao: 'half', shafts: 14, bloom: true },
   ultra: { near: 3072, far: 6144, grass: 1, dpr: 2, msaa: 4, ao: 'full', shafts: 26, bloom: true },
 };
+const STAGES = 12;
+/** Painted while the assets download. */
+let mask: ReturnType<typeof startMask> | null = startMask();
 const SUN = new THREE.Color(1, 0.71, 0.42).multiplyScalar(8.5);
 
 function createSun(scene: THREE.Scene) {
@@ -276,13 +281,31 @@ const HOLE: Partial<Record<Mat | 'ground' | 'metal' | 'wood', 1 | 2>> = {
   ground: 2,
 };
 
-export const createEnvironment: CreateEnvironment = (renderer, assets, map, q0): Environment => {
+export const createEnvironment: CreateEnvironment = async (
+  renderer,
+  assets,
+  map,
+  q0,
+  onProgress,
+): Promise<Environment> => {
+  const timers = new Timers();
+  let done = 0;
+  /** Runs one step of the build in a task of its own, so the page stays responsive; timed as `env:<name>`. */
+  const stage = async <T>(name: string, run: () => T | Promise<T>): Promise<T> => {
+    await timers.sleep(0);
+    const start = performance.now(),
+      out = await run();
+    performance.measure(`env:${name}`, { start });
+    onProgress?.(Math.min(1, ++done / STAGES));
+    return out;
+  };
   patchThree();
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.info.autoReset = false;
   renderer.autoClear = false;
+  renderer.debug.checkShaderErrors = false; // warm() reports failures without stalling
   const scene = new THREE.Scene(),
     viewScene = new THREE.Scene(),
     camera = new THREE.PerspectiveCamera(64, 1, 0.08, 1400),
@@ -291,47 +314,14 @@ export const createEnvironment: CreateEnvironment = (renderer, assets, map, q0):
     dead = new Set<number>();
   scene.add(camera);
   const pm = new THREE.PMREMGenerator(renderer),
-    { ibl, blur, shift } = processSky(assets.hdr),
-    env = pm.fromEquirectangular(ibl).texture;
-  scene.environment = viewScene.environment = env;
-  scene.environmentIntensity = viewScene.environmentIntensity = 1.7;
-  pm.dispose();
-  ibl.dispose();
+    painted = mask ?? startMask();
+  mask = null;
+  pm.compileEquirectangularShader(); // links in the background while the rest is built
+  const { ibl, blur, shift } = await stage('sky', () => processSky(assets.hdr));
   const sun = createSun(scene),
     viewSun = new THREE.DirectionalLight(0xffffff, 1);
   viewSun.color.copy(SUN);
   viewScene.add(viewSun, viewSun.target);
-  const buildings = createBuildings(map, assets),
-    ground = createGround(assets, map),
-    grass = createGrass(ground),
-    debris = createDebris(map, world, buildings.looks),
-    decals = createDecals(),
-    extras = createExtras(assets, map, sun.far),
-    volume = createVolume(renderer, map, world);
-  scene.add(
-    createSky(assets.sky, shift),
-    buildings.group,
-    ground.mesh,
-    grass.group,
-    createFoliage(renderer, assets, map, ground),
-    debris.group,
-    decals.mesh,
-    extras.group,
-  );
-  volume.update([]);
-  let tier = TIERS[q0],
-    W = 1,
-    H = 1,
-    dpr = 1,
-    scale = 1,
-    frame = 0,
-    time = 0,
-    viewLit = 1,
-    volAge = 1e9,
-    eye = 0.85,
-    slow = 0,
-    fast = 0,
-    farDirty = true;
   const stat = { draws: 0, tris: 0 };
   const gl = renderer.getContext(),
     rel = new THREE.Quaternion(),
@@ -351,7 +341,48 @@ export const createEnvironment: CreateEnvironment = (renderer, assets, map, q0):
       gl.depthRange(0, 1);
     } // a thin slice of depth in front of the world: never clips into walls
   };
-  const post = createPost(renderer, scene, camera, { near: sun.near, far: sun.far, sun: SUN }, blur, draw);
+  const post = await stage('post', () =>
+    createPost(renderer, scene, camera, { near: sun.near, far: sun.far, sun: SUN }, blur, draw),
+  );
+  post.quality(TIERS[q0]);
+  compilePasses(renderer, post.passes, post.final()); // first in the driver's queue, while the scene is still being built
+  const buildings = await stage('buildings', () => createBuildings(map, assets)),
+    ground = await stage('mask', () => painted).then(d => stage('ground', () => createGround(assets, d))),
+    grass = await stage('grass', () => createGrass(ground)),
+    debris = await stage('debris', () => createDebris(map, world, buildings.looks)),
+    decals = await stage('decals', () => createDecals()),
+    extras = await stage('extras', () => createExtras(assets, map, sun.far)),
+    volume = await stage('volume', () => createVolume(renderer, map, world)),
+    foliage = await stage('foliage', () => createFoliage(renderer, assets, map, ground, () => timers.sleep(0)));
+  const env = await stage('pmrem', () => pm.fromEquirectangular(ibl).texture);
+  scene.environment = viewScene.environment = env;
+  scene.environmentIntensity = viewScene.environmentIntensity = 1.7;
+  pm.dispose();
+  ibl.dispose();
+  scene.add(
+    createSky(assets.sky, shift),
+    buildings.group,
+    ground.mesh,
+    grass.group,
+    foliage,
+    debris.group,
+    decals.mesh,
+    extras.group,
+  );
+  volume.update([]);
+  let tier = TIERS[q0],
+    W = 1,
+    H = 1,
+    dpr = 1,
+    scale = 1,
+    frame = 0,
+    time = 0,
+    viewLit = 1,
+    volAge = 1e9,
+    eye = 0.85,
+    slow = 0,
+    fast = 0,
+    farDirty = true;
   const applySize = () => {
     const p = Math.min(dpr, tier.dpr) * scale;
     renderer.setPixelRatio(1);
@@ -516,5 +547,21 @@ export const createEnvironment: CreateEnvironment = (renderer, assets, map, q0):
       post.render(dt);
     },
     stats: () => ({ ...stat }),
+    async warm(report) {
+      const start = performance.now();
+      await warmUp(
+        renderer,
+        timers,
+        [
+          { scene, camera },
+          { scene: viewScene, camera: viewCamera },
+        ],
+        post.passes,
+        post.final(),
+        [...ground.textures, assets.sky, blur, volTex],
+        report,
+      );
+      performance.measure('env:warm', { start });
+    },
   };
 };

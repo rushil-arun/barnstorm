@@ -46,13 +46,16 @@ export interface Environment {
   /** hurt/flash/ads 0..1 drive vignette, exposure and depth of field. */
   render(dt: number, fx: { hurt: number; flash: number; ads: number }): void;
   stats(): { draws: number; tris: number };
+  /** Compiles every shader and uploads every texture now in either scene without freezing the page. Call once everything is added, before the first render. */
+  warm(onProgress?: (f: number) => void): Promise<void>;
 }
 export type CreateEnvironment = (
   renderer: THREE.WebGLRenderer,
   assets: Assets,
   map: GameMap,
   q: Quality,
-) => Environment;
+  onProgress?: (f: number) => void,
+) => Promise<Environment>;
 
 // ---- client/actors/index.ts (actors agent): loose props, other players, first-person arms+weapons, particles
 export interface ViewState {

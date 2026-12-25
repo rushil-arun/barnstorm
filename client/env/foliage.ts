@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import type { Assets } from '../api.ts';
 import type { GameMap, Mat } from '../../shared/map.ts';
 import { rng } from '../../shared/math.ts';
-import { type Ground, groundHeight, noise } from './ground.ts';
+import { type Ground, groundHeight } from './ground.ts';
+import { noise } from './noise.ts';
 import { bakeImpostor, type Impostor, impostorMesh } from './impostors.ts';
 import { type PlantLook, plantMaterial } from './plants.ts';
 
@@ -17,12 +18,13 @@ function shadowOnly(m: THREE.InstancedMesh): void {
   m.onBeforeShadow = () => (m.count = n);
   m.onAfterShadow = () => (m.count = 0);
 }
-export function createFoliage(
+export async function createFoliage(
   renderer: THREE.WebGLRenderer,
   assets: Assets,
   map: GameMap,
   ground: Ground,
-): THREE.Group {
+  pause: () => Promise<void>,
+): Promise<THREE.Group> {
   const group = new THREE.Group(),
     R = rng(21),
     dummy = new THREE.Object3D(),
@@ -202,20 +204,26 @@ export function createFoliage(
   };
   tree('tree_small_02', half(near, 0), 1.35, 2.1, oak);
   tree('island_tree_02', half(near, 1), 1.6, 2.5, island);
-  const card = (model: string, node: string, tint: string, yaw: number) => {
-      const o = assets.model(model).getObjectByName(node);
-      if (!o) throw new Error(`env: ${model} has no node ${node}`);
-      o.position.set(0, o.position.y, 0);
-      return bakeImpostor(renderer, o, tint, yaw);
-    },
-    crowns = [
-      card('tree_small_02', 'tree_small_02_LOD0', '#7b7c4c', 0),
-      card('tree_small_02', 'tree_small_02_LOD0', '#6c7148', 2.1),
-      card('tree_small_02', 'tree_small_02_LOD0', '#857a48', 4.4),
-      card('island_tree_02', 'island_tree_02_LOD0', '#80764a', 1),
+  const card = async (model: string, node: string, tint: string, yaw: number) => {
+    const o = assets.model(model).getObjectByName(node);
+    if (!o) throw new Error(`env: ${model} has no node ${node}`);
+    o.position.set(0, o.position.y, 0);
+    await pause();
+    return bakeImpostor(renderer, o, tint, yaw);
+  };
+  const crowns = [
+      await card('tree_small_02', 'tree_small_02_LOD0', '#7b7c4c', 0),
+      await card('tree_small_02', 'tree_small_02_LOD0', '#6c7148', 2.1),
+      await card('tree_small_02', 'tree_small_02_LOD0', '#857a48', 4.4),
+      await card('island_tree_02', 'island_tree_02_LOD0', '#80764a', 1),
     ],
-    scrub = ['a', 'c', 'd'].map((v, i) => card('searsia_lucida', `searsia_lucida_${v}_LOD0`, '#6d6d42', i * 2)),
+    scrub = [
+      await card('searsia_lucida', 'searsia_lucida_a_LOD0', '#6d6d42', 0),
+      await card('searsia_lucida', 'searsia_lucida_c_LOD0', '#6d6d42', 2),
+      await card('searsia_lucida', 'searsia_lucida_d_LOD0', '#6d6d42', 4),
+    ],
     cards = new Map<Impostor, THREE.Matrix4[]>();
+  await pause();
   const put = (I: Impostor, x: number, z: number, high: number, sink: number) => {
     const k = high / I.size[1];
     dummy.position.set(x, groundHeight(x, z) - sink * high, z);

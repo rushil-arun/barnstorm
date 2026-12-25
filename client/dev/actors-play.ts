@@ -58,6 +58,7 @@ export async function play(r: THREE.WebGLRenderer, A: Assets, q: URLSearchParams
       resize: none,
       render: none,
       stats: () => ({ draws: 0, tris: 0 }),
+      warm: () => Promise.resolve(),
     };
   const act = await createActors(env, A, buildMap());
   r.shadowMap.enabled = true;

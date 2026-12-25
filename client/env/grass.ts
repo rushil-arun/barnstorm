@@ -1,7 +1,8 @@
 /** Grass blades: three toroidal layers that follow the camera, placed, bent and coloured entirely in the vertex shader. */
 import * as THREE from 'three';
 import { rng } from '../../shared/math.ts';
-import { type Ground, MASK } from './ground.ts';
+import type { Ground } from './ground.ts';
+import { MASK } from './paint.ts';
 import { TRANS, WIND } from './plants.ts';
 
 interface Layer {

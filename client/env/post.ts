@@ -185,6 +185,9 @@ export interface Post {
   quality(q: PostQuality): void;
   set(name: 'uExposure' | 'uHurt' | 'uFlash' | 'uAds', v: number): void;
   dispose(): void;
+  /** For warming up: the passes, and the materials that draw straight to the screen. */
+  passes: object[];
+  final: () => THREE.Material[];
 }
 export function createPost(
   renderer: THREE.WebGLRenderer,
@@ -242,5 +245,7 @@ export function createPost(
       if (u) u.value = v;
     },
     dispose: () => composer.dispose(),
+    passes: [ao, haze, fx],
+    final: () => [fx.fullscreenMaterial].filter(m => m instanceof THREE.Material),
   };
 }
