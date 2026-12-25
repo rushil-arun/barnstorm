@@ -14,7 +14,7 @@
     "start": "node dist/server/main.js",
     "format": "prettier --write .",
     "check": "concurrently --group --kill-others-on-fail=false \"npm:check:*\"",
-    "prepare": "git config core.hooksPath .githooks || true",
+    "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true",
     "check:format": "prettier --check . --log-level warn",
     "check:lint": "eslint . --max-warnings 0",
     "check:types": "tsc --noEmit",

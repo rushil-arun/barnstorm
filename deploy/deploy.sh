@@ -1,10 +1,20 @@
 #!/usr/bin/env bash
-# Builds locally, uploads, restarts. First run also installs Node and Caddy (automatic HTTPS).
+# Checks and builds the last commit (never half-edited files), uploads, restarts. First run also installs Node and Caddy (automatic HTTPS).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 j() { node -p "JSON.parse(require('fs').readFileSync('deploy/state.json')).$1"; }
 IP=$(j ip) HOST=$(j host) S="ssh -i $HOME/.ssh/barnstorm_ed25519 -o StrictHostKeyChecking=accept-new -o ConnectTimeout=8"
-npm run typecheck && npm test && npm run build
+repo=$PWD
+soldier=public/assets/model/soldier.glb # licensed, so not in git; the game needs it at runtime
+[ -f "$soldier" ] || { echo "Missing $soldier: run npm run assets"; exit 1; }
+tree=$(mktemp -d)
+trap 'rm -rf "$tree"' EXIT
+git archive HEAD | tar -x -C "$tree"
+ln -s "$repo/node_modules" "$tree/node_modules"
+cd "$tree"
+npm run --silent check
+cp "$repo/$soldier" "$soldier"
+npm run --silent build
 for i in $(seq 30); do $S ubuntu@"$IP" true 2>/dev/null && break; [ "$i" = 30 ] && { echo "SSH unreachable (did your home IP change?)"; exit 1; }; sleep 5; done
 $S ubuntu@"$IP" 'cloud-init status --wait >/dev/null || true; sudo mkdir -p /opt/barnstorm && sudo chown ubuntu /opt/barnstorm; command -v rsync >/dev/null || (sudo apt-get update -q && sudo apt-get install -yq rsync)'
 rsync -az --delete --exclude node_modules -e "$S" dist package.json package-lock.json ubuntu@"$IP":/opt/barnstorm/
