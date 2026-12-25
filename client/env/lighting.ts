@@ -158,8 +158,8 @@ ${orig}
 #if defined( STANDARD ) || defined( LAMBERT ) || defined( PHONG )
 	{
 		vec3 eWp = ( uCamWorld * vec4( geometryPosition, 1.0 ) ).xyz, eN = mat3( uCamWorld ) * geometryNormal;
-		vec2 eV = envVolume( eWp + eN * 0.45 ); float eS = min( 1.0, eV.x * 1.25 );
-		reflectedLight.indirectDiffuse *= eS;
+		vec2 eV = envVolume( eWp + eN * 0.45 ); float eS = min( 1.0, 0.11 + 1.1 * pow( eV.x, 0.7 ) ); // lifted so that people still read in the darkest corner
+		reflectedLight.indirectDiffuse *= eS * mix( vec3( 1.3, 1.04, 0.76 ), vec3( 1.0 ), smoothstep( 0.0, 0.6, eV.x ) ); // light indoors has bounced off warm wood
 		reflectedLight.indirectDiffuse += material.diffuseColor * uBounce * eV.y * ( 0.75 - 0.25 * eN.y ) * RECIPROCAL_PI;
 		#if defined( STANDARD )
 			reflectedLight.indirectSpecular *= smoothstep( 0.02, 0.75, eV.x );

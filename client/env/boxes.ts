@@ -1,7 +1,7 @@
 /** Bevelled, box-mapped, instanced building pieces. One draw call per material; a piece dies by zeroing its size. */
 import * as THREE from 'three';
 import type { Assets } from '../api.ts';
-import type { Mat } from '../../shared/map.ts';
+import { BARN, type Mat } from '../../shared/map.ts';
 import { type Quat, type V3, qRot } from '../../shared/math.ts';
 
 /** Unit box as 6 faces + 12 chamfers + 8 corners. position = corner sign, aOwn = axes that are NOT inset by the bevel, aUvN = uv projection axis. */
@@ -109,6 +109,9 @@ export class BoxBatch {
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.mesh.customDepthMaterial = depthMat;
+    // Shadows need only the six faces (the first 36 indices), not the bevels.
+    this.mesh.onBeforeShadow = () => g.setDrawRange(0, 36);
+    this.mesh.onAfterShadow = () => g.setDrawRange(0, Infinity);
   }
   set(i: number, p: V3, q: Quat, h: V3, grain: number, uv: V3, seed: number) {
     this.pos.set(p, i * 3);
@@ -130,10 +133,11 @@ export class BoxBatch {
   }
 }
 const VERT_PARS = /* glsl */ `
-attribute vec3 aOwn; attribute float aUvN; attribute vec3 iPos; attribute vec4 iQuat; attribute vec4 iHalf; attribute vec4 iUv; uniform float uBevel;
+attribute vec3 aOwn; attribute float aUvN; attribute vec3 iPos; attribute vec4 iQuat; attribute vec4 iHalf; attribute vec4 iUv; uniform float uBevel, uSeal;
 vec3 qrot(vec4 q, vec3 v){ return v + 2.0*cross(q.xyz, cross(q.xyz, v) + q.w*v); }
 vec3 boxLocal(){
-  vec3 h = iHalf.xyz; float b = min(uBevel, 0.35*min(h.x,min(h.y,h.z)));
+  vec3 h = iHalf.xyz; float mn = min(h.x,min(h.y,h.z)), b = min(uBevel, 0.35*mn);
+  h += step(mn*1.01, h)*max(min(b, .004), uSeal); // neighbours overlap inside each other's bevel, so no light shows through seams
   vec3 p = position*h - position*b*(1.0-aOwn);
   if (iHalf.w > 5.0) { // splinter: taper and skew one end along the grain
     float g = iHalf.w-10.0; vec3 ax = g<0.5?vec3(1,0,0):g<1.5?vec3(0,1,0):vec3(0,0,1); float t = dot(position,ax)*0.5+0.5, r = fract(iUv.w*7.13);
@@ -153,14 +157,20 @@ export interface Look {
   normal?: number;
   grime?: number;
   glass?: boolean;
+  /** Centre of a building painted on the outside only. */
+  outside?: [number, number];
 }
 export const depthMat = (() => {
   const m = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
   m.onBeforeCompile = s => {
-    s.uniforms.uBevel = { value: 0.004 };
+    s.uniforms.uBevel = { value: 0 };
+    s.uniforms.uSeal = { value: 0.02 }; // casters overlap a little more, against light leaking at joints
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\n' + VERT_PARS)
-      .replace('#include <begin_vertex>', 'vec3 transformed = qrot(iQuat, boxLocal()) + iPos;');
+      .replace(
+        '#include <begin_vertex>',
+        'vec3 transformed = qrot(iQuat, boxLocal()) + iPos; if (transformed.y < .05) transformed.y -= .4;',
+      );
   };
   return m;
 })();
@@ -188,6 +198,7 @@ export function boxMaterial(
   }
   const uni = {
     uBevel: { value: L.bevel ?? 0.006 },
+    uSeal: { value: 0 },
     uTile: { value: 1 / L.tile },
     uTint: { value: new THREE.Color(L.tint ?? '#fff') },
     uPaint: { value: new THREE.Color(L.paint ?? '#000') },
@@ -226,7 +237,7 @@ export function boxMaterial(
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = qrot(iQuat, normal); vWn = objectNormal;')
       .replace(
         '#include <begin_vertex>',
-        'vec3 transformed = qrot(iQuat, bl) + iPos; vWp = transformed; vInst = vec4(iUv.w, iHalf.w, 0.0, 0.0);',
+        'vec3 transformed = qrot(iQuat, bl) + iPos; if (transformed.y < .008) transformed.y -= .04; vWp = transformed; vInst = vec4(iUv.w, iHalf.w, 0.0, 0.0);',
       );
     s.fragmentShader = s.fragmentShader
       .replace(
@@ -244,10 +255,13 @@ export function boxMaterial(
           diffuseColor.rgb *= uTint * (1.0 + uVary*(r*2.0-1.0)) * mix(vec3(1.0), vec3(1.06,1.0,.92), r2*uVary*3.0);
           gWet = 0.0;
           if (uWear > 0.0) {
-            float wear = n2.r*0.55 + n1.g*0.45 + (0.5-smoothstep(0.02,0.25,lum))*0.35 + r*0.12 + 0.14*smoothstep(1.4,0.0,vWp.y);
-            float p = 1.0 - smoothstep(uWear-0.045, uWear+0.045, wear); if (vInst.y > 5.0) p *= step(0.45, abs(nw.x)+0.0);
+            vec2 along = vInst.y > .5 && vInst.y < 1.5 ? vec2(1.0, .16) : vec2(1.0, .3); // paint lifts in long flakes that follow the grain
+            vec4 fl = texture2D(uNoise, vBoxUv*along*1.9 + r*3.0), fs = texture2D(uNoise, vBoxUv*along*7.0 + r2);
+            float wear = fl.r*0.34 + fs.g*0.24 + n1.g*0.42 + (0.5-smoothstep(0.02,0.25,lum))*0.35 + r*0.12 + 0.14*smoothstep(1.4,0.0,vWp.y);
+            float p = 1.0 - smoothstep(uWear-0.022, uWear+0.022, wear); if (vInst.y > 5.0) p *= step(0.45, abs(nw.x)+0.0);
+            ${L.outside ? `p *= step(0.0, dot(nw.xz, vWp.xz-vec2(${L.outside.map(v => v.toFixed(1)).join()})));` : ''}
             vec3 pc = uPaint * (0.55 + 1.9*lum) * (0.82+0.36*n1.b) * (1.0+uVary*(r2-0.5));
-            diffuseColor.rgb = mix(diffuseColor.rgb, pc, p*0.94); gWet = -0.12*p;
+            diffuseColor.rgb = mix(diffuseColor.rgb, pc, p*0.94); gWet = 0.04*p;
           }
           float low = smoothstep(1.1, 0.0, vWp.y + (n2.g-0.5)*0.9);
           diffuseColor.rgb *= mix(vec3(1.0), vec3(.62,.52,.40), uGrime*low);
@@ -264,20 +278,23 @@ export function boxMaterial(
 }
 
 export const LOOKS: Record<Exclude<Mat, 'invisible'>, [string, Look]> = {
-  barnboard: ['weathered_planks', { tile: 1.6, paint: '#7c1d12', wear: 0.6, tint: '#d8c9b4', vary: 0.2 }],
-  siding: ['weathered_planks', { tile: 1.5, paint: '#cfc6b2', wear: 0.66, tint: '#c9bca8', vary: 0.1, grime: 0.7 }],
+  barnboard: [
+    'weathered_planks',
+    { tile: 1.6, paint: '#5c241b', wear: 0.69, outside: [BARN.x, BARN.z], tint: '#d8c9b4', vary: 0.2 },
+  ],
+  siding: ['weathered_planks', { tile: 1.5, paint: '#c9c0ae', wear: 0.74, tint: '#d8ccb8', vary: 0.1, grime: 0.7 }],
   beam: ['brown_planks_03', { tile: 1.7, tint: '#c8a27c', vary: 0.2, bevel: 0.014 }],
   floor: ['old_wood_floor', { tile: 1.7, tint: '#dcbf9c', vary: 0.22 }],
   brick: ['red_brick_03', { tile: 1.15, vary: 0.05, bevel: 0.003, tint: '#f2dccb' }],
-  plaster: ['white_plaster_02', { tile: 2.2, tint: '#e8dcc6', vary: 0.03, bevel: 0.002 }],
+  plaster: ['white_plaster_02', { tile: 2.2, tint: '#e8dcc6', vary: 0.03, bevel: 0.002, grime: 0.15 }],
   metalroof: [
     'worn_corrugated_iron',
     { tile: 1.9, metal: 0.55, rough: 0.95, tint: '#b8a596', vary: 0.12, bevel: 0.004 },
   ],
   iron: ['corrugated_iron_02', { tile: 1.5, metal: 0.6, rough: 0.95, tint: '#cbbba6', vary: 0.14, bevel: 0.004 }],
-  shingle: ['grey_roof_tiles_02', { tile: 2.0, tint: '#b3a89e', vary: 0.08, bevel: 0.004 }],
-  concrete: ['concrete_floor_worn_001', { tile: 2.6, tint: '#ffeeda', vary: 0.07, bevel: 0.02 }],
-  stone: ['stone_wall', { tile: 1.7, tint: '#cdbfae', vary: 0.05, bevel: 0.05 }],
+  shingle: ['grey_roof_tiles_02', { tile: 2.0, tint: '#a8927e', vary: 0.12, bevel: 0.004 }],
+  concrete: ['concrete_floor_worn_001', { tile: 2.6, tint: '#ffeeda', vary: 0.07, bevel: 0.02, grime: 1 }],
+  stone: ['stone_wall', { tile: 1.7, tint: '#b9b0a4', vary: 0.05, bevel: 0.015 }],
   glass: ['white_plaster_02', { tile: 3, glass: true }],
   fence: ['weathered_planks', { tile: 1.6, tint: '#bfae98', vary: 0.25, bevel: 0.008 }],
   car: ['white_plaster_02', { tile: 3 }],

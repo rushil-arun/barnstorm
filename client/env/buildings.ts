@@ -55,6 +55,7 @@ export function createBuildings(map: GameMap, assets: Assets): Buildings {
       .slice(0, 1)
       .map(x => x.id);
 
+  put('floor', [HOUSE.x, 0, HOUSE.z], [HOUSE.w / 2, 0.014, HOUSE.l / 2]); // boards at ground level; the sim floor is y = 0
   for (const pc of map.pieces) {
     if (NOT_DRAWN.has(pc.mat)) continue;
     const { p, h } = pc;

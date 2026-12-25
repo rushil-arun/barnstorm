@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Assets, CreateEnvironment, Environment, Quality } from '../api.ts';
-import { HOUSE, BARN, type GameMap, type Mat, NOT_DRAWN } from '../../shared/map.ts';
+import { BARN, type GameMap, type Mat, NOT_DRAWN } from '../../shared/map.ts';
 import { World } from '../../shared/world.ts';
 import type { V3 } from '../../shared/math.ts';
 import { patchThree, processSky, SKY_GLSL, sunDir, U, VOL, volTex } from './lighting.ts';
@@ -18,13 +18,13 @@ interface Tier extends PostQuality {
   grass: number;
   dpr: number;
 }
-const TIERS: Record<Quality, Tier> = {
-  low: { near: 1024, far: 2048, grass: 0.35, dpr: 1, msaa: 0, ao: 'off', shafts: 0, bloom: true },
-  medium: { near: 1536, far: 3072, grass: 0.6, dpr: 1.15, msaa: 2, ao: 'half', shafts: 10, bloom: true },
-  high: { near: 2048, far: 4096, grass: 1, dpr: 1.4, msaa: 4, ao: 'half', shafts: 16, bloom: true },
+export const TIERS: Record<Quality, Tier> = {
+  low: { near: 1024, far: 2048, grass: 0.4, dpr: 0.8, msaa: 2, ao: 'off', shafts: 0, bloom: true },
+  medium: { near: 1536, far: 3072, grass: 0.65, dpr: 1, msaa: 2, ao: 'half', shafts: 10, bloom: true },
+  high: { near: 2048, far: 4096, grass: 1, dpr: 1.25, msaa: 4, ao: 'half', shafts: 14, bloom: true },
   ultra: { near: 3072, far: 6144, grass: 1, dpr: 2, msaa: 4, ao: 'full', shafts: 26, bloom: true },
 };
-const SUN = new THREE.Color(1, 0.7, 0.4).multiplyScalar(9.5);
+const SUN = new THREE.Color(1, 0.71, 0.42).multiplyScalar(8.5);
 
 function createSun(scene: THREE.Scene) {
   const light = (bias: number, normalBias: number) => {
@@ -37,8 +37,8 @@ function createSun(scene: THREE.Scene) {
     scene.add(l, l.target);
     return l;
   };
-  const near = light(-0.0004, 0.012),
-    far = light(-0.0006, 0.035),
+  const near = light(-0.0001, 0.014),
+    far = light(-0.00018, 0.04),
     look = new THREE.Matrix4().lookAt(sunDir, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)),
     inv = look.clone().invert(),
     v = new THREE.Vector3();
@@ -152,7 +152,11 @@ function createVolume(map: GameMap, world: World): { update(dead: number[]): voi
   };
 }
 /** Lanterns, the covered car, and motes drifting in the barn. */
-function createExtras(assets: Assets, map: GameMap): { group: THREE.Group; tick(t: number): void } {
+function createExtras(
+  assets: Assets,
+  map: GameMap,
+  far: THREE.DirectionalLight,
+): { group: THREE.Group; tick(t: number): void } {
   const group = new THREE.Group(),
     lights: THREE.PointLight[] = [];
   map.lamps.forEach(p => {
@@ -173,7 +177,7 @@ function createExtras(assets: Assets, map: GameMap): { group: THREE.Group; tick(
         }
       }
     });
-    const l = new THREE.PointLight('#ff9d4a', 5, 8.5, 1.8);
+    const l = new THREE.PointLight('#ffb873', 7, 12, 1.7);
     l.position.set(p[0], p[1], p[2]);
     lights.push(l);
     group.add(l);
@@ -185,7 +189,6 @@ function createExtras(assets: Assets, map: GameMap): { group: THREE.Group; tick(
     r.position.set(p[0], (top + p[1] + 0.12) / 2, p[2]);
     group.add(r);
   });
-  void HOUSE;
   const car = assets.model('covered_car');
   car.position.set(...map.car.p);
   car.rotation.y = map.car.yaw;
@@ -195,29 +198,28 @@ function createExtras(assets: Assets, map: GameMap): { group: THREE.Group; tick(
     g = new THREE.BufferGeometry();
   for (let i = 0; i < N; i++) a.set([((i * 0.754877) % 1) - 0.5, (i * 0.56984) % 1, ((i * 0.438579) % 1) - 0.5], i * 3);
   g.setAttribute('position', new THREE.BufferAttribute(a, 3));
-  const m = new THREE.PointsMaterial({
-    color: '#ffd9a0',
-    size: 0.012,
+  // Motes show only where the sun reaches them, as soft specks a few pixels wide at most.
+  const m = new THREE.ShaderMaterial({
     transparent: true,
-    opacity: 0.6,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
+    uniforms: { uTime: U.uTime, uF: { value: null }, uFm: { value: far.shadow.matrix } },
+    vertexShader: /* glsl */ `uniform float uTime; uniform mat4 uFm; varying vec3 vS; varying float vA;
+      void main(){ vec3 p = position + .03*sin(uTime*vec3(.21,.17,.19)+position.yzx*40.0); p.y = fract(p.y-uTime*.004); p = p*vec3(${BARN.w}.0,6.0,${BARN.l}.0)+vec3(${BARN.x}.0,.2,${BARN.z}.0);
+        vS = (uFm*vec4(p,1.0)).xyz; vec4 v = viewMatrix*vec4(p,1.0); float d = max(.01,-v.z); gl_Position = projectionMatrix*v; float s = 9.0/d; gl_PointSize = clamp(s,1.5,7.0); vA = min(1.0,s/1.5)*smoothstep(.3,1.0,d)*(1.0-smoothstep(5.0,12.0,d))*(.4+.6*fract(position.x*91.0)); }`,
+    fragmentShader: /* glsl */ `precision highp sampler2DShadow; uniform sampler2DShadow uF; varying vec3 vS; varying float vA;
+      void main(){ float r = length(gl_PointCoord-.5)*2.0; gl_FragColor = vec4(vec3(1.0,.72,.42)*1.1*vA*smoothstep(1.0,.0,r)*texture(uF, vec3(vS.xy,vS.z-.0006)), 1.0); }`,
   });
-  m.onBeforeCompile = s => {
-    s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;')
-      .replace(
-        '#include <begin_vertex>',
-        `vec3 transformed = position; transformed += .03*sin(uTime*vec3(.21,.17,.19)+position.yzx*40.0); transformed.y = fract(transformed.y - uTime*.004); transformed = transformed*vec3(${BARN.w}.0,6.0,${BARN.l}.0)+vec3(${BARN.x}.0,.2,${BARN.z}.0);`,
-      );
-  };
   const pts = new THREE.Points(g, m);
   pts.frustumCulled = false;
   group.add(pts);
   return {
     group,
-    tick: t =>
-      lights.forEach((l, i) => (l.intensity = 5 * (0.92 + 0.08 * Math.sin(t * 9 + i * 2) * Math.sin(t * 5.3 + i)))),
+    tick(t) {
+      lights.forEach((l, i) => (l.intensity = 7 * (0.92 + 0.08 * Math.sin(t * 9 + i * 2) * Math.sin(t * 5.3 + i))));
+      m.uniforms.uF.value = far.shadow.map?.depthTexture ?? null;
+      pts.visible = m.uniforms.uF.value !== null;
+    },
   };
 }
 const HOLE: Partial<Record<Mat | 'ground' | 'metal' | 'wood', 1 | 2>> = {
@@ -251,6 +253,7 @@ export const createEnvironment: CreateEnvironment = (renderer, assets, map, q0):
     { ibl, blur, shift } = processSky(assets.hdr),
     env = pm.fromEquirectangular(ibl).texture;
   scene.environment = viewScene.environment = env;
+  scene.environmentIntensity = viewScene.environmentIntensity = 1.7;
   pm.dispose();
   ibl.dispose();
   const sun = createSun(scene),
@@ -262,14 +265,14 @@ export const createEnvironment: CreateEnvironment = (renderer, assets, map, q0):
     grass = createGrass(ground),
     debris = createDebris(map, world, buildings.looks),
     decals = createDecals(),
-    extras = createExtras(assets, map),
+    extras = createExtras(assets, map, sun.far),
     volume = createVolume(map, world);
   scene.add(
     createSky(assets.sky, shift),
     buildings.group,
     ground.mesh,
     grass.group,
-    createFoliage(assets, map, ground),
+    createFoliage(renderer, assets, map, ground),
     debris.group,
     decals.mesh,
     extras.group,
@@ -284,6 +287,7 @@ export const createEnvironment: CreateEnvironment = (renderer, assets, map, q0):
     time = 0,
     viewLit = 1,
     volAge = 1e9,
+    eye = 0.85,
     slow = 0,
     fast = 0,
     farDirty = true;
@@ -369,11 +373,32 @@ export const createEnvironment: CreateEnvironment = (renderer, assets, map, q0):
     U.uViewSun.value = viewLit;
     viewSun.intensity = viewLit;
   };
+  /** Eyes open up in dark rooms: exposure follows the sky visibility around the camera. */
+  const adaptEye = (dt: number) => {
+    const [i, j, k] = VOL.n.map((n, a) =>
+      Math.max(0, Math.min(n - 1, Math.floor((camera.position.getComponent(a) - VOL.min[a]) / VOL.cell))),
+    );
+    const o = (k * VOL.n[0] * VOL.n[1] + j * VOL.n[0] + i) * 2,
+      d = volTex.image.data as Uint8Array,
+      lit = Math.min(1, d[o] / 150 + d[o + 1] / 400),
+      want = 0.85 * (1 + 1.5 * (1 - lit) ** 2);
+    eye += (want - eye) * Math.min(1, dt * 2.5);
+    return eye;
+  };
   const kill = (id: number) => {
     dead.add(id);
     world.alive[id] = 0;
     buildings.kill(id);
     decals.drop(id);
+  };
+  /** Everything dies before any debris spawns, so no chunk picks a floor that is about to vanish. */
+  const killAll = (ids: readonly number[]) => {
+    const fresh = ids.filter(id => !dead.has(id));
+    for (const id of fresh) kill(id);
+    if (fresh.length) debris.wake(new Set(fresh));
+    volAge = Math.min(volAge, 0);
+    farDirty = true;
+    return fresh;
   };
   applyTier();
   return {
@@ -383,23 +408,12 @@ export const createEnvironment: CreateEnvironment = (renderer, assets, map, q0):
     viewCamera,
     sunDir: sunDir.clone(),
     breakPieces(ids, at, power) {
-      const k = Math.min(1, 26 / ids.length) * (0.6 + 0.6 * power);
-      for (const id of ids)
-        if (!dead.has(id)) {
-          kill(id);
-          debris.shatter(id, at, power, k);
-        }
-      volAge = Math.min(volAge, 0);
-      farDirty = true;
+      const fresh = killAll(ids),
+        k = Math.min(1, 26 / ids.length) * (0.6 + 0.6 * power);
+      for (const id of fresh) debris.shatter(id, at, power, k);
     },
     fallPieces(ids) {
-      for (const id of ids)
-        if (!dead.has(id)) {
-          kill(id);
-          debris.topple(id);
-        }
-      volAge = Math.min(volAge, 0);
-      farDirty = true;
+      for (const id of killAll(ids)) debris.topple(id);
     },
     resetPieces(list) {
       dead.clear();
@@ -446,11 +460,13 @@ export const createEnvironment: CreateEnvironment = (renderer, assets, map, q0):
       U.uCamWorld.value = camera.matrixWorld;
       tmp.copy(camera.position);
       sun.follow(camera);
+      grass.follow(camera.position);
       sun.near.shadow.needsUpdate = true;
-      if (farDirty || frame % 6 === 0) {
+      if (farDirty || frame % 4 === 0) {
         sun.far.shadow.needsUpdate = true;
         farDirty = false;
       }
+      post.set('uExposure', adaptEye(dt));
       post.set('uHurt', fx.hurt);
       post.set('uFlash', fx.flash);
       post.set('uAds', fx.ads);

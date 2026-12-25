@@ -21,14 +21,14 @@ const ss = (a: number, b: number, x: number) => {
   const t = clamp((x - a) / (b - a), 0, 1);
   return t * t * (3 - 2 * t);
 };
+/** Broad, smooth land forms; anything finer reads as sand dunes. */
+const swell = (x: number, z: number) =>
+  Math.sin(x * 0.021 + 1.3) * Math.cos(z * 0.017 + 0.4) * 0.6 + Math.sin(x * 0.009 - z * 0.013 + 2) * 0.4;
 /** Flat where the game is played, rolling fields beyond the fence. */
 export function groundHeight(x: number, z: number): number {
   const d = Math.max(Math.abs(x) - 39, Math.abs(z) - 33, 0);
   if (d <= 0) return 0;
-  return (
-    ss(0, 45, d) * ((noise(x / 190 + 0.3, z / 190 + 0.1, 0) - 0.42) * 9 + (noise(x / 60, z / 60, 1) - 0.5) * 1.6) +
-    ss(110, 330, d) * (6 + 16 * noise(x / 420, z / 420 + 0.4, 2))
-  );
+  return ss(0, 45, d) * (swell(x, z) * 2.6) + ss(110, 330, d) * (7 + 6 * swell(x * 0.4 + 90, z * 0.4));
 }
 type P2 = [number, number];
 const PATHS: { pts: P2[]; w: number; rut?: boolean }[] = [
@@ -262,7 +262,7 @@ export function createGround(assets: Assets, map: GameMap): Ground {
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nvarying vec3 vWp; varying vec3 vWn; uniform sampler2D gD,gN,gA,dD,dN,dA,mD,mN,uMask; vec3 gNorm; float gRough; float gAo;',
+        '#include <common>\nvarying vec3 vWp; varying vec3 vWn; uniform sampler2D gD,gN,gA,dD,dN,dA,mD,mN,uMask; vec3 gNorm; float gRough; float gAo, gSpec; vec3 gTint;',
       )
       .replace(
         '#include <map_fragment>',
@@ -275,24 +275,35 @@ export function createGround(assets: Assets, map: GameMap): Ground {
         vec3 g = mix(texture2D(gD,p/2.3).rgb, texture2D(gD,r/3.7).rgb, bl), ga = mix(texture2D(gA,p/2.3).rgb, texture2D(gA,r/3.7).rgb, bl), gn = mix(texture2D(gN,p/2.3).xyz, vec3(.5,.5,1.0), bl*.7)*2.0-1.0;
         vec3 t = mix(texture2D(dD,p/2.1).rgb, texture2D(dD,r/3.3).rgb, bl), ta = texture2D(dA,p/2.1).rgb, tn = mix(texture2D(dN,p/2.1).xyz, vec3(.5,.5,1.0), bl*.6)*2.0-1.0;
         vec3 mu = texture2D(mD,r/2.6).rgb, mn = texture2D(mN,r/2.6).xyz*2.0-1.0;
-        g = g*vec3(.74,.80,.42)*(.7+.6*n1.g); g = mix(g, g*vec3(1.45,1.12,.62), smoothstep(.45,.75,n1.b)*.7);
+        g = g*vec3(.62,.74,.34)*(.7+.6*n1.g); g = mix(g, g*vec3(1.45,1.12,.62), smoothstep(.45,.75,n1.b)*.7);
         t *= vec3(.70,.60,.47)*(.75+.5*n1.r); mu *= vec3(.8,.75,.6);
+        g = mix(vec3(.050,.058,.018)*(.7+.6*n1.g), g*.7, mix(1.0,.3,k.b)); // under standing grass only a dark thatch shows
         float hg = dot(g,vec3(.33))*1.2+ga.r*.3, ht = ta.r*.45+dot(t,vec3(.33))*.8;
         float wm = smoothstep(-.12,.12,k.g*1.3-.65+(n2.g-.5)*.9); vec3 c = mix(g,mu,wm); vec3 nn = mix(gn,mn,wm); float ro = mix(ga.g,.92,wm), ao = mix(ga.r,.9,wm);
         float wd = smoothstep(-.10,.14,k.r*1.5-.72+(ht-hg)*.55+(n2.b-.5)*.35); c = mix(c,t,wd); nn = mix(nn,tn,wd); ro = mix(ro,ta.g,wd); ao = mix(ao,ta.r,wd);
-        float damp = smoothstep(.1,.9,k.a), pud = smoothstep(.55,.75,k.a+(.5-ht)*.7+(n2.a-.5)*.25);
-        c *= 1.0-.45*damp; ro = mix(ro, ro*.62, damp); nn = mix(nn, vec3(0.0,0.0,1.0), pud); ro = mix(ro,.045,pud); c = mix(c, vec3(.035,.028,.018), pud);
-        float dist = length(vViewPosition); c = mix(c, vec3(dot(c,vec3(.33)))*vec3(1.05,1.0,.55), smoothstep(60.0,220.0,dist)*.35); c *= mix(1.0, .55+.9*n3.r, smoothstep(30.0,120.0,dist));
+        float damp = smoothstep(.1,.9,k.a), pud = smoothstep(.62,.86,k.a+(.5-ht)*.8+(n2.a-.5)*.45);
+        c *= 1.0-.45*damp; ro = mix(ro, ro*.62, damp); nn = mix(nn, vec3(0.0,0.0,1.0), pud); ro = mix(ro,.05+.10*n3.g,pud); c = mix(c, vec3(.075,.054,.035)*(.7+.6*n1.b), pud);
+        float dist = length(vViewPosition), rowf = smoothstep(.40,.60,texture2D(uNoise,p*.0021+.3).b);
+        vec3 fld = mix(vec3(.058,.074,.022), vec3(.118,.108,.044), rowf)*(.62+.75*n1.g)*(.8+.4*n2.r); // far fields take the colour of standing grass and stubble
+        c = mix(c, fld, smoothstep(18.0,60.0,dist)*max(outs,k.b)*.9); c *= mix(1.0, .65+.7*n3.r, smoothstep(30.0,120.0,dist));
+        gSpec = (1.0-.85*max(outs,k.b))*mix(.45,1.0,pud);
+        vec2 qb = abs(vWp.xz-vec2(${BARN.x}.0,${BARN.z}.0))-vec2(${BARN.w / 2},${BARN.l / 2}); // trodden earth and straw inside the barn
+        if (max(qb.x,qb.y) < 0.0) c *= mix(vec3(.50,.40,.29), vec3(.95,.74,.42), smoothstep(.52,.72,n2.b*.6+n1.g*.5));
+         gTint = mix(vec3(1.0), vec3(.78,.70,.58), pud); // grass has no sheen at grazing angles; silty water dulls the sky
         diffuseColor.rgb = c; gRough = ro; gAo = ao; nn.xy *= 1.25*(1.0-smoothstep(25.0,90.0,dist)); gNorm = normalize(vec3(nn.x,nn.z,-nn.y)+vec3(vWn.x,0.0,vWn.z));
       }`,
       )
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix*vec4(gNorm,0.0)).xyz);')
-      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= gAo;\n#include <aomap_fragment>');
+      .replace(
+        '#include <aomap_fragment>',
+        'reflectedLight.indirectDiffuse *= gAo; reflectedLight.directSpecular *= gSpec; reflectedLight.indirectSpecular *= gSpec*gTint;\n#include <aomap_fragment>',
+      );
   };
   const mesh = new THREE.Mesh(g, m);
   mesh.receiveShadow = true;
   mesh.frustumCulled = false;
+  mesh.renderOrder = 40; // the dearest shader on screen: draw it last and let everything standing on it reject its pixels
   const look = (x: number, z: number, c: number) => {
     const i = Math.round(((x / MASK.x) * 0.5 + 0.5) * nx),
       j = Math.round(((z / MASK.z) * 0.5 + 0.5) * nz);

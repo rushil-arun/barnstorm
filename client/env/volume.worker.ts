@@ -2,6 +2,7 @@
 type Init = { boxes: Float32Array; min: number[]; cell: number; n: number[]; sun: number[] };
 let I: Init,
   G: Float32Array<ArrayBuffer> | null = null,
+  GS: Float32Array<ArrayBuffer> | null = null,
   first = true;
 const ctx = self as unknown as {
   onmessage: (e: MessageEvent) => void;
@@ -116,9 +117,6 @@ function build(deadIds: number[]): [unknown, Transferable[]] {
         S[i] = (S[j] * (1 - tx) + S[j + 1] * tx) * (1 - ty) + (S[j + X] * (1 - tx) + S[j + X + 1] * tx) * ty;
       }
   const E = new Float32Array(N);
-  if (!G) G = new Float32Array(N);
-  let g = G,
-    q = new Float32Array(N);
   for (let z = 1; z < Z - 1; z++)
     for (let y = 0; y < Y - 1; y++)
       for (let x = 1; x < X - 1; x++) {
@@ -129,28 +127,44 @@ function build(deadIds: number[]): [unknown, Transferable[]] {
         if (occ[i - 1]) s += 0.45; // lit floor, wall facing the sun, wall facing +x
         E[i] = S[i] * s;
       }
-  for (let it = 0; it < (first ? 26 : 12); it++) {
-    for (let z = 1; z < Z - 1; z++)
-      for (let y = 0; y < Y - 1; y++) {
-        let i = z * XY + y * X + 1;
-        for (let x = 1; x < X - 1; x++, i++) {
-          if (occ[i]) continue;
-          const s = g[i] * 0.55,
-            a =
-              (occ[i - 1] ? s : g[i - 1]) +
-              (occ[i + 1] ? s : g[i + 1]) +
-              (y === 0 || occ[i - X] ? s : g[i - X]) +
-              (occ[i + X] ? s : g[i + X]) +
-              (occ[i - XY] ? s : g[i - XY]) +
-              (occ[i + XY] ? s : g[i + XY]);
-          q[i] = (a / 6) * 0.97 + E[i] * 0.16;
-        }
-      }
-    const t = g;
-    g = q;
-    q = t as typeof q;
+  // In-place sweeps in alternating directions carry light across a whole room in a few passes.
+  const spread = (g: Float32Array<ArrayBuffer>, src: Float32Array, albedo: number, its: number) => {
+    for (let it = 0; it < its; it++) {
+      const back = it % 2 === 1;
+      for (let kz = 1; kz < Z - 1; kz++)
+        for (let ky = 0; ky < Y - 1; ky++)
+          for (let kx = 1; kx < X - 1; kx++) {
+            const x = back ? X - 1 - kx : kx,
+              y = back ? Y - 2 - ky : ky,
+              z = back ? Z - 1 - kz : kz,
+              i = z * XY + y * X + x;
+            if (occ[i]) {
+              g[i] = 0;
+              continue;
+            }
+            const s = g[i] * albedo,
+              a =
+                (occ[i - 1] ? s : g[i - 1]) +
+                (occ[i + 1] ? s : g[i + 1]) +
+                (y === 0 || occ[i - X] ? s : g[i - X]) +
+                (occ[i + X] ? s : g[i + X]) +
+                (occ[i - XY] ? s : g[i - XY]) +
+                (occ[i + XY] ? s : g[i + XY]);
+            g[i] = (a / 6) * 0.985 + src[i];
+          }
+    }
+    return g;
+  };
+  for (let i = 0; i < N; i++) {
+    E[i] *= 0.2;
+    vis[i] = occ[i] ? 0 : vis[i] / W;
   }
-  G = g;
+  // Skylight bounces too: rooms glow softly from their openings instead of going black.
+  for (let i = 0; i < N; i++) V[i] = vis[i] * 0.12;
+  G = spread(G ?? new Float32Array(N), E, 0.55, first ? 16 : 6);
+  GS = spread(GS ?? new Float32Array(N), V, 0.62, first ? 16 : 6);
+  const g = G;
+  for (let i = 0; i < N; i++) vis[i] = Math.min(1, vis[i] + GS[i] * (1 - vis[i]));
   first = false;
   // Solid voxels take the brightest open neighbour so that trilinear sampling at surfaces does not bleed black.
   const out = new Uint8Array(N * 2);
@@ -158,14 +172,14 @@ function build(deadIds: number[]): [unknown, Transferable[]] {
     for (let y = 0; y < Y; y++)
       for (let x = 0; x < X; x++) {
         const i = z * XY + y * X + x;
-        let a = vis[i] / W,
+        let a = vis[i],
           b = g[i];
         if (occ[i]) {
           let k = 0;
           a = b = 0;
           const t = (j: number, ok: boolean) => {
             if (ok && !occ[j]) {
-              a += vis[j] / W;
+              a += vis[j];
               b += g[j];
               k++;
             }

@@ -54,6 +54,7 @@ class Pool {
   life: Float32Array;
   floor: Float32Array;
   piece: Int32Array;
+  support: Int32Array;
   rest: Uint8Array;
   on: Uint8Array;
   constructor(n: number, m: THREE.Material) {
@@ -67,6 +68,7 @@ class Pool {
     this.life = new Float32Array(n);
     this.floor = new Float32Array(n);
     this.piece = new Int32Array(n);
+    this.support = new Int32Array(n).fill(-1);
     this.rest = new Uint8Array(n);
     this.on = new Uint8Array(n);
   }
@@ -76,6 +78,7 @@ class Pool {
     if (!this.on[i]) this.live++;
     this.on[i] = 1;
     this.rest[i] = 0;
+    this.support[i] = -1;
     this.life[i] = c.life;
     this.floor[i] = c.floor;
     this.piece[i] = c.piece;
@@ -99,6 +102,10 @@ export interface Debris {
   shatter(id: number, at: V3, power: number, k: number): void;
   topple(id: number): void;
   clear(): void;
+  /** Drops everything that was resting on pieces that no longer exist. */
+  wake(dead: ReadonlySet<number>): void;
+  /** Number of resting chunks with nothing beneath them; always 0 unless something is broken. */
+  hanging(): number;
 }
 export function createDebris(map: GameMap, world: World, looks: Record<Mat, THREE.Material>): Debris {
   const group = new THREE.Group(),
@@ -113,10 +120,12 @@ export function createDebris(map: GameMap, world: World, looks: Record<Mat, THRE
     pools.set(mat, p);
     group.add(p.b.mesh);
   }
-  const floorAt = (p: V3) => {
-    const h = world.raycast(p, [0, -1, 0], 14);
-    return h && h.n[1] > 0.7 ? p[1] - h.t : 0;
+  /** What lies below a point: height, and the piece that holds it up (-1 = the ground). */
+  const below = (p: V3): { y: number; piece: number } => {
+    const h = world.raycast(p, [0, -1, 0], 40);
+    return h && h.n[1] > 0.7 ? { y: p[1] - h.t, piece: h.piece } : { y: 0, piece: -1 };
   };
+  const floorAt = (p: V3) => below(p).y;
   /** Size and grain of one fragment of a piece. */
   const fragment = (mat: Mat, h: V3, g: number): { h: V3; grain: number } => {
     const thin = h.indexOf(Math.min(...h));
@@ -238,7 +247,13 @@ export function createDebris(map: GameMap, world: World, looks: Record<Mat, THRE
     const lo = P.floor[i] + reach(P, b) * 0.9,
       hit = -P.v[a + 1];
     if (pos[a + 1] >= lo) return;
-    pos[a + 1] = lo;
+    // The floor was looked up elsewhere or earlier: it must still be under this chunk before anything lands on it.
+    const at = below([pos[a], P.floor[i] + 0.3, pos[a + 2]]);
+    P.support[i] = at.piece;
+    const drop = P.floor[i] - at.y;
+    P.floor[i] = at.y;
+    if (drop > 0.03) return;
+    pos[a + 1] = lo - drop;
     if (P.piece[i] >= 0 && hit > 2.5) {
       P.life[i] = 0;
       shatter(P.piece[i], [pos[a], lo - 1, pos[a + 2]], 0.25, 0.8);
@@ -265,6 +280,27 @@ export function createDebris(map: GameMap, world: World, looks: Record<Mat, THRE
         for (let i = 0; i < P.n; i++) if (P.on[i]) step(P, i, Math.min(dt, 0.04));
         P.b.touch();
       }
+    },
+    wake(dead) {
+      for (const P of pools.values())
+        for (let i = 0; i < P.n; i++) {
+          if (!P.on[i] || P.support[i] < 0 || !dead.has(P.support[i])) continue;
+          const a = i * 3;
+          P.floor[i] = below([P.b.pos[a], P.b.pos[a + 1], P.b.pos[a + 2]]).y;
+          P.support[i] = -1;
+          P.rest[i] = 0;
+          P.v.fill(0, a, a + 3);
+        }
+    },
+    hanging() {
+      let n = 0;
+      for (const P of pools.values())
+        for (let i = 0; i < P.n; i++) {
+          if (!P.on[i] || !P.rest[i]) continue;
+          const [x, y, z] = P.b.pos.subarray(i * 3, i * 3 + 3);
+          if (y - below([x, y, z]).y > Math.max(...P.h0.subarray(i * 3, i * 3 + 3)) + 0.05) n++;
+        }
+      return n;
     },
     topple(id) {
       const { mat, p, q, h } = map.pieces[id];

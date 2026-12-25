@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { Environment, Quality } from '../api.ts';
 import { loadAssets } from '../assets.ts';
-import { createEnvironment } from '../env/index.ts';
+import { createEnvironment, TIERS } from '../env/index.ts';
 import { buildMap } from '../../shared/map.ts';
 import { World } from '../../shared/world.ts';
 import { type V3, viewDir } from '../../shared/math.ts';
@@ -20,7 +20,7 @@ const CAMS: Record<string, [number, number, number, number, number]> = {
   shed: [7, 1.7, 17, -1.5, 0],
   spawn: [-31, 1.7, 20, -0.8, 0],
   sunward: [-4, 1.7, -4, -2.75, 0.04],
-  grass: [-3, 1.2, 8, 0.3, -0.35],
+  grass: [2, 1.3, 19, 0.6, -0.3],
   fence: [30, 1.7, 22, -2.4, 0],
   wall: [-6.6, 1.6, 3.2, 1.45, 0],
   brick: [15, 1.6, -2.6, 0.3, 0],
@@ -115,6 +115,7 @@ Object.assign(window, {
     env,
     r,
     THREE,
+    TIERS,
     cams: Object.keys(CAMS),
     look: (y: number, p: number) => {
       yaw = y;

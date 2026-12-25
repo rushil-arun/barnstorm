@@ -4,12 +4,25 @@ import type { Assets } from '../api.ts';
 import type { GameMap, Mat } from '../../shared/map.ts';
 import { rng } from '../../shared/math.ts';
 import { type Ground, groundHeight, noise } from './ground.ts';
+import { bakeImpostor, type Impostor, impostorMesh } from './impostors.ts';
 import { type PlantLook, plantMaterial } from './plants.ts';
 
 type P2 = [number, number];
 type Remap = (m: THREE.MeshStandardMaterial) => THREE.MeshStandardMaterial;
 const WALLS: ReadonlySet<Mat> = new Set<Mat>(['stone', 'fence', 'barnboard', 'brick', 'concrete', 'iron']);
-export function createFoliage(assets: Assets, map: GameMap, ground: Ground): THREE.Group {
+/** Draws nothing on screen, only into shadow maps. */
+function shadowOnly(m: THREE.InstancedMesh): void {
+  const n = m.count;
+  m.count = 0;
+  m.onBeforeShadow = () => (m.count = n);
+  m.onAfterShadow = () => (m.count = 0);
+}
+export function createFoliage(
+  renderer: THREE.WebGLRenderer,
+  assets: Assets,
+  map: GameMap,
+  ground: Ground,
+): THREE.Group {
   const group = new THREE.Group(),
     R = rng(21),
     dummy = new THREE.Object3D(),
@@ -83,18 +96,18 @@ export function createFoliage(assets: Assets, map: GameMap, ground: Ground): THR
   };
   const g1 = (s: string) => `grass_medium_01_${s}_LOD0`;
   tuft(
-    [g1('mid_b'), g1('small_a'), g1('mid_c'), g1('small_b')],
+    [g1('small_a'), g1('small_b')],
     'grass_medium_01',
-    620,
+    170,
     '#c9cf8a',
     (x, z) => (ground.grassAt(x, z) > 0.35 ? 0.12 + 1.2 * noise(x / 14, z / 14, 2) ** 3 : 0),
     0.5,
     0.85,
   );
   tuft(
-    [g1('tall_a'), g1('tall_b'), g1('tall_c'), g1('mid_b')],
+    [g1('tall_a'), g1('tall_b'), g1('tall_c')],
     'grass_medium_01',
-    520,
+    330,
     '#d6cf94',
     (x, z) => {
       const d = nearWall(x, z);
@@ -106,7 +119,7 @@ export function createFoliage(assets: Assets, map: GameMap, ground: Ground): THR
   tuft(
     ['a', 'c', 'e'].map(s => `grass_medium_02_${s}`),
     'grass_medium_02',
-    260,
+    90,
     '#e6cf96',
     (x, z) => (ground.grassAt(x, z) > 0.3 ? noise(x / 20 + 0.5, z / 20, 1) ** 2 : 0),
     0.5,
@@ -115,7 +128,7 @@ export function createFoliage(assets: Assets, map: GameMap, ground: Ground): THR
   tuft(
     ['medium_a', 'small_a', 'tall_a'].map(s => `nettle_plant_${s}_LOD0`),
     'nettle_plant',
-    130,
+    80,
     '#bfc78a',
     (x, z) => {
       const d = nearWall(x, z);
@@ -150,36 +163,74 @@ export function createFoliage(assets: Assets, map: GameMap, ground: Ground): THR
   };
   const half = (l: P2[], k: number) => l.filter((_, i) => i % 2 === k);
   const grove = (x: number, z: number) => noise(x / 85 + 0.13, z / 85 + 0.7, 0) > 0.5 && offDrive(x, z);
-  const near = ring(24, 3, 15, grove),
-    mid = ring(120, 15, 85, grove),
-    far = ring(330, 85, 190, (x, z) => noise(x / 120, z / 120 + 0.2, 1) > 0.47);
-  const oak = leaf({ trans: 1.1, sway: 0.035, tint: '#b9b56a', up: 0.35 }),
-    island = leaf({ trans: 1.1, sway: 0.035, tint: '#c4b16a', up: 0.35 });
-  drop('tree_small_02', 'tree_small_02_LOD0', half(near, 0), 1.35, 2.1, oak, true);
-  drop('island_tree_02', 'island_tree_02_LOD0', half(near, 1), 1.6, 2.5, island, true);
-  drop('tree_small_02', 'tree_small_02_LOD1', half(mid, 0), 1.4, 2.6, oak, false);
-  drop('island_tree_02', 'island_tree_02_LOD1', half(mid, 1), 1.8, 3, island, false);
-  {
-    // Distant woods: lumpy canopies are enough once they sit in haze.
-    const g = new THREE.IcosahedronGeometry(1, 3),
-      p = g.attributes.position,
-      v = new THREE.Vector3(),
-      m = new THREE.MeshLambertMaterial({ color: '#2f3014' });
-    for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i);
-      const k = 0.72 + 0.55 * noise(v.x * 0.7 + v.y * 0.4, v.z * 0.7 + 0.2, 2);
-      p.setXYZ(i, v.x * k, (v.y * k + 0.75) * 0.95, v.z * k);
-    }
-    g.computeVertexNormals();
+  /** Hedgerow woods along field boundaries: overlapping crowns, never a lone orchard row. */
+  const belts = () => {
+    const o: P2[] = [];
+    for (const [r, step] of [
+      [62, 5],
+      [98, 4.2],
+      [140, 5],
+      [185, 6],
+    ])
+      for (let a = 0; a < 6.283; a += step / r) {
+        const w = r * (1 + 0.16 * Math.sin(a * 3 + r) + 0.07 * Math.sin(a * 7 + r * 2)),
+          x = Math.cos(a) * w * 1.1,
+          z = Math.sin(a) * w;
+        if (noise(a * 0.9 + r * 0.37, r * 0.11, 0) < (r > 90 ? 0.4 : 0.53) || !offDrive(x, z)) continue;
+        for (let k = 0; k < 2; k++) o.push([x + (R() - 0.5) * 9, z + (R() - 0.5) * 9]);
+      }
+    return o;
+  };
+  const near = ring(16, 3, 13, grove),
+    mid = ring(26, 15, 60, grove),
+    far = belts();
+  const oak = leaf({ trans: 1.1, sway: 0.035, tint: '#a3a068', up: 0.35 }),
+    island = leaf({ trans: 1.1, sway: 0.035, tint: '#a89a68', up: 0.35 });
+  // Full trees to look at, a quarter of the triangles to cast the shadow.
+  const tree = (model: string, list: P2[], s0: number, s1: number, f: Remap) => {
+    const spots = list.map(p => ({ k: sector(p), m: place(p[0], p[1], s0 + R() * (s1 - s0), 0.08) })),
+      full = parts(model, `${model}_LOD0`),
+      low = parts(model, `${model}_LOD1`);
     for (let k = 0; k < 4; k++) {
-      const l = far.filter(q => sector(q) === k);
-      if (!l.length) continue;
-      const im = new THREE.InstancedMesh(g, m, l.length);
-      l.forEach((q, i) => im.setMatrixAt(i, place(q[0], q[1], 3.2 + R() * 3.4, 0, -0.6)));
-      im.computeBoundingSphere();
-      group.add(im);
+      const l = spots.filter(s => s.k === k).map(s => s.m),
+        from = group.children.length;
+      inst(full, f, l, false);
+      const mid = group.children.length;
+      if (mid > from) inst(low, f, l, true);
+      for (const im of group.children.slice(mid)) if (im instanceof THREE.InstancedMesh) shadowOnly(im);
     }
+  };
+  tree('tree_small_02', half(near, 0), 1.35, 2.1, oak);
+  tree('island_tree_02', half(near, 1), 1.6, 2.5, island);
+  const card = (model: string, node: string, tint: string, yaw: number) => {
+      const o = assets.model(model).getObjectByName(node);
+      if (!o) throw new Error(`env: ${model} has no node ${node}`);
+      o.position.set(0, o.position.y, 0);
+      return bakeImpostor(renderer, o, tint, yaw);
+    },
+    crowns = [
+      card('tree_small_02', 'tree_small_02_LOD0', '#7b7c4c', 0),
+      card('tree_small_02', 'tree_small_02_LOD0', '#6c7148', 2.1),
+      card('tree_small_02', 'tree_small_02_LOD0', '#857a48', 4.4),
+      card('island_tree_02', 'island_tree_02_LOD0', '#80764a', 1),
+    ],
+    scrub = ['a', 'c', 'd'].map((v, i) => card('searsia_lucida', `searsia_lucida_${v}_LOD0`, '#6d6d42', i * 2)),
+    cards = new Map<Impostor, THREE.Matrix4[]>();
+  const put = (I: Impostor, x: number, z: number, high: number, sink: number) => {
+    const k = high / I.size[1];
+    dummy.position.set(x, groundHeight(x, z) - sink * high, z);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(k * (0.75 + R() * 0.7) * (R() < 0.5 ? -1 : 1), k, k);
+    dummy.updateMatrix();
+    cards.set(I, [...(cards.get(I) ?? []), dummy.matrix.clone()]);
+  };
+  // Mostly round-headed trees of very mixed height, their trunks lost in scrub.
+  for (const [x, z] of [...mid, ...far]) {
+    put(crowns[R() < 0.12 ? 3 : Math.floor(R() * 3)], x, z, 4 + 11 * R() ** 1.6, 0.06 + R() * 0.12);
+    for (let k = 0; k < 2; k++)
+      put(scrub[Math.floor(R() * 3)], x + (R() - 0.5) * 6, z + (R() - 0.5) * 6, 1.6 + R() * 2.8, 0.08);
   }
+  for (const [I, l] of cards) group.add(impostorMesh(I, l));
   ['a', 'b', 'c', 'd', 'e', 'f', 'g'].forEach((v, i) =>
     drop(
       'searsia_lucida',

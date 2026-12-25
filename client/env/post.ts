@@ -90,7 +90,7 @@ class HazePass extends Pass {
         vec3 col = texture2D(tIn, vUv).rgb; float d = texture2D(uDepth, vUv).r; vec4 v = uInvProj*vec4(vUv*2.0-1.0, d*2.0-1.0, 1.0); vec3 end = (uCamWorld*vec4(v.xyz/v.w,1.0)).xyz, ro = uCamWorld[3].xyz, rd = end-ro; float L = length(rd); rd /= L;
         vec3 shaft = vec3(0.0); float ws = 0.0; for (int y=-1;y<=2;y++) for (int x=-1;x<=2;x++){ vec4 s = texture2D(tFog, vUv+(vec2(float(x),float(y))-.5)*uTexel); float w = exp(-abs(s.a-L)/(.05*L+.12))+1e-4; shaft += s.rgb*w; ws += w; } shaft /= ws;
         if (d < 1.0) { // height haze: thin over the yard, pooling in the low fields far away
-          float k = .085, a = .0016, y0 = max(ro.y,0.0), od = a*L; float ry = abs(rd.y) < 1e-4 ? 1e-4 : rd.y; od += .0042*exp(-k*y0)*(1.0-exp(-clamp(k*ry*L,-20.0,20.0)))/(k*ry)*smoothstep(8.0,120.0,L);
+          float k = .085, a = .0009, y0 = max(ro.y,0.0), od = a*L; float ry = abs(rd.y) < 1e-4 ? 1e-4 : rd.y; od += 0.0032*exp(-k*y0)*(1.0-exp(-clamp(k*ry*L,-20.0,20.0)))/(k*ry)*smoothstep(8.0,120.0,L);
           float T = exp(-od); vec3 h = normalize(vec3(rd.x, max(rd.y,.035), rd.z)); vec2 uv = vec2(atan(h.z,h.x)*.15915494+.5, asin(h.y)*.31830989+.5); vec3 air = texture2D(uBlur, uv).rgb;
           col = col*T + air*(1.0-T);
         }
@@ -149,7 +149,7 @@ class GradeEffect extends Effect {
       vec3 agx(vec3 c){
         c = mat3(.842479062253094,.0423282422610123,.0423756549057051,.0784335999999992,.878468636469772,.0784336,.0792237451477643,.0791661274605434,.879142973793104)*c;
         c = clamp((log2(max(c,1e-10))+12.47393)/(4.026069+12.47393),0.0,1.0); c = agxCurve(c);
-        float l = dot(c,vec3(.2126,.7152,.0722)); c = pow(max(c*vec3(1.035,1.0,.955),0.0),vec3(1.24)); l = dot(c,vec3(.2126,.7152,.0722)); c = l+1.30*(c-l);
+        float l = dot(c,vec3(.2126,.7152,.0722)); c = pow(max(c*vec3(1.035,1.0,.955),0.0),vec3(1.14)); l = dot(c,vec3(.2126,.7152,.0722)); c = l+1.18*(c-l);
         c = mat3(1.19687900512017,-.0528968517574562,-.0529716355144438,-.0980208811401368,1.15190312990417,-.0980434501171241,-.0990297440797205,-.0989611768448433,1.15107367264116)*c;
         return pow(max(c,0.0),vec3(2.2));
       }
@@ -204,8 +204,8 @@ export function createPost(
     grade = new GradeEffect(),
     bloom = new BloomEffect({
       mipmapBlur: true,
-      luminanceThreshold: 2.2,
-      luminanceSmoothing: 0.6,
+      luminanceThreshold: 9,
+      luminanceSmoothing: 4,
       intensity: 0.55,
       radius: 0.72,
     });
@@ -215,9 +215,10 @@ export function createPost(
     distanceFalloff: 0.6,
     intensity: 2.6,
     gammaCorrection: false,
-    aoSamples: 12,
-    denoiseSamples: 6,
-    denoiseRadius: 8,
+    aoSamples: 8,
+    denoiseSamples: 4,
+    denoiseRadius: 10,
+    denoiseIterations: 1,
   });
   ao.configuration.color = new THREE.Color(0.05, 0.028, 0.012);
   const fx = new EffectPass(camera, bloom, grade);
