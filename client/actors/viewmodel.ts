@@ -34,10 +34,10 @@ interface Pose {
   r: [number, number, number]; // pitch, yaw, roll
 }
 const HIP: Record<WeaponId, Pose> = {
-  rifle: { p: [0.13, -0.185, -0.62], r: [0.01, 0.045, -0.03] },
-  shotgun: { p: [0.135, -0.165, -0.38], r: [0.02, 0.05, -0.03] },
-  pistol: { p: [0.115, -0.165, -0.47], r: [0.02, 0.04, -0.02] },
-  hatchet: { p: [0.2, -0.2, -0.45], r: [-0.18, -0.25, -0.12] },
+  rifle: { p: [0.17, -0.17, -0.57], r: [0.07, 0.12, -0.05] },
+  shotgun: { p: [0.17, -0.155, -0.42], r: [0.065, 0.12, -0.05] },
+  pistol: { p: [0.125, -0.14, -0.43], r: [0.05, 0.1, -0.03] },
+  hatchet: { p: [0.2, -0.2, -0.45], r: [0.12, 0.75, 0.22] },
   grenade: { p: [0.19, -0.2, -0.43], r: [-0.15, 0.1, -0.1] },
 };
 const ADS_Z: Record<WeaponId, number> = { rifle: -0.4, shotgun: -0.36, pistol: -0.44, hatchet: -0.45, grenade: -0.43 };
@@ -252,10 +252,12 @@ export class ViewModel {
     this.tilt.to = t >= 0 && t < 0.86 ? 1 : 0;
     const tilt = this.tilt.step(dt);
     if (w.id !== 'shotgun') {
-      ez += tilt * (w.id === 'rifle' ? 0.38 : 0.3);
-      ex += tilt * (w.id === 'rifle' ? 0.16 : 0.34);
-      px -= tilt * 0.035;
-      py += tilt * (w.id === 'rifle' ? 0.02 : 0.045);
+      // Cant the magazine well towards the left hand, then level out to work the bolt.
+      const bolt = w.id === 'rifle' ? window01(t, 0.6, 1, 0.12) : 0;
+      ez -= tilt * (0.5 - 0.62 * bolt);
+      ex += tilt * (0.3 - 0.2 * bolt);
+      px -= tilt * 0.05;
+      py += tilt * (w.id === 'rifle' ? 0.075 : 0.07);
     } else {
       ex += tilt * 0.26;
       py += tilt * 0.015;

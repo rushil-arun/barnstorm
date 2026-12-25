@@ -27,7 +27,7 @@ export const lerpGrip = (a: Grip, b: Grip, t: number): Grip => ({
 });
 const FINGERS = ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky'];
 const CURL = [1.0, 1.35, 0.85],
-  THUMB = [0.3, 0.45, 0.55];
+  THUMB = [0.45, 0.75, 0.7];
 const v = () => new THREE.Vector3(),
   q = () => new THREE.Quaternion();
 const a = v(),
@@ -63,7 +63,10 @@ export class Rig {
   readonly bindP: Record<string, THREE.Vector3> = {};
   private handBasis: Record<string, THREE.Quaternion> = {};
   private curlAxis: Record<string, THREE.Vector3> = {};
+  private spread: Record<string, THREE.Vector3> = {}; // swings an open thumb out of the palm
+  readonly skin: THREE.SkinnedMesh;
   constructor(skin: THREE.SkinnedMesh) {
+    this.skin = skin;
     skin.skeleton.bones.forEach((bone, i) => {
       const n = short(bone.name);
       this.bones[n] = bone;
@@ -91,8 +94,18 @@ export class Rig {
         for (const k of [1, 2, 3]) {
           const name = `${hand}${g}${k}`;
           if (!this.bind[name]) continue;
-          const world = g === 'Thumb' ? across.clone().addScaledVector(f, s === 'Left' ? 0.8 : 0.8) : across.clone();
-          this.curlAxis[name] = world.normalize().applyQuaternion(rotationOf(this.bind[name]).invert());
+          const local = rotationOf(this.bind[name]).invert();
+          // Fingers close towards the palm; the thumb starts opposite them and closes the other way round.
+          this.curlAxis[name] = across
+            .clone()
+            .multiplyScalar(g === 'Thumb' ? -1 : 1)
+            .applyQuaternion(local);
+          if (g === 'Thumb' && k === 1) {
+            const up = v()
+              .setFromMatrixPosition(this.bind[`${hand}Index1`])
+              .sub(t1.setFromMatrixPosition(this.bind[`${hand}Pinky1`]));
+            this.spread[name] = v().crossVectors(n, up).normalize().applyQuaternion(local);
+          }
         }
     }
   }
@@ -177,6 +190,8 @@ export class Rig {
         if (!bone) continue;
         const amount = g === 'Thumb' ? THUMB[j] * k : CURL[j] * (g === 'Index' ? index : k);
         bone.quaternion.copy(this.bindQ[n]).multiply(q1.setFromAxisAngle(this.curlAxis[n], amount));
+        if (this.spread[n])
+          bone.quaternion.multiply(q1.setFromAxisAngle(this.spread[n], 1.25 * (1 - Math.min(1, k * 1.3))));
       }
   }
 }

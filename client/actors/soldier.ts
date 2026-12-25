@@ -44,9 +44,70 @@ function strides(root: THREE.Object3D, clips: Record<string, THREE.AnimationClip
   m.stopAllAction();
   return strideCache;
 }
+const sleeves = new Map<Side, THREE.BufferGeometry>();
+/** A cloth band that hugs the upper arm: its outline is taken from the mesh itself. In the arm bone's space. */
+function sleeve(rig: Rig, s: Side) {
+  const ready = sleeves.get(s);
+  if (ready) return ready;
+  const N = 28,
+    ROWS = 4,
+    axis = rig.bindP[`${s}ForeArm`].clone(),
+    len = axis.length(),
+    g = rig.skin.geometry,
+    inv = rig.bind[`${s}Arm`].clone().invert(),
+    bone = rig.skin.skeleton.bones.indexOf(rig.bones[`${s}Arm`]),
+    pts: THREE.Vector3[] = [];
+  axis.normalize();
+  const x = new THREE.Vector3(1, 0, 0).cross(axis).normalize(),
+    y = new THREE.Vector3().crossVectors(axis, x);
+  for (let i = 0; i < g.attributes.position.count; i++)
+    for (let k = 0; k < 4; k++)
+      if (g.attributes.skinIndex.getComponent(i, k) === bone && g.attributes.skinWeight.getComponent(i, k) > 0.4) {
+        const p = new THREE.Vector3()
+          .fromBufferAttribute(g.attributes.position, i)
+          .applyMatrix4(rig.skin.bindMatrix)
+          .applyMatrix4(inv);
+        pts.push(new THREE.Vector3(p.dot(x), p.dot(y), p.dot(axis) / len));
+      }
+  const pos: number[] = [],
+    idx: number[] = [];
+  for (let r = 0; r < ROWS; r++) {
+    const t = 0.5 + (r / (ROWS - 1)) * 0.27,
+      radius = Array.from({ length: N }, (_, i) => {
+        const cs = Math.cos((i / N) * 6.2832),
+          sn = Math.sin((i / N) * 6.2832);
+        // support function: a stretched band is convex
+        return pts.reduce((m, p) => (Math.abs(p.z - t) < 0.22 ? Math.max(m, p.x * cs + p.y * sn) : m), 3);
+      });
+    for (let i = 0; i <= N; i++) {
+      const q = i % N,
+        h = 6.2832 / N,
+        d = (radius[(q + 1) % N] - radius[(q + N - 1) % N]) / (2 * h),
+        cs = Math.cos(q * h),
+        sn = Math.sin(q * h),
+        R = radius[q] + 0.35;
+      const p = new THREE.Vector3()
+        .addScaledVector(x, R * cs - d * sn)
+        .addScaledVector(y, R * sn + d * cs)
+        .addScaledVector(axis, t * len);
+      pos.push(p.x, p.y, p.z);
+      if (r && i < N) {
+        const a = r * (N + 1) + i,
+          b = a - N - 1;
+        idx.push(b, b + 1, a, a, b + 1, a + 1);
+      }
+    }
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setIndex(idx);
+  out.computeVertexNormals();
+  sleeves.set(s, out);
+  return out;
+}
 export const TEAM = {
-  friend: { cloth: '#7d8c9c', band: '#2f7dff', name: '#a9ccff' },
-  enemy: { cloth: '#9c8068', band: '#ff4a22', name: '#ffb29c' },
+  friend: { cloth: '#7d8c9c', band: '#123a8c', name: '#a9ccff' },
+  enemy: { cloth: '#9c8068', band: '#b3200c', name: '#ffb29c' },
 };
 const mats = new Map<string, THREE.Material>();
 
@@ -121,15 +182,11 @@ export class Soldier {
       roughness: 0.75,
       side: THREE.DoubleSide,
       emissive: look.band,
-      emissiveIntensity: 0.16,
+      emissiveIntensity: 0.1,
     });
     for (const s of SIDES) {
       const arm = this.rig.bones[`${s}Arm`],
-        L = this.rig.bindP[`${s}ForeArm`],
-        g = new THREE.CylinderGeometry(8.6, 8, 6.5, 24, 1, true),
-        band = new THREE.Mesh(g, cloth);
-      band.position.copy(L).multiplyScalar(0.42);
-      band.quaternion.setFromUnitVectors(UP, L.clone().normalize());
+        band = new THREE.Mesh(sleeve(this.rig, s), cloth);
       band.castShadow = true;
       arm.add(band);
     }
@@ -400,7 +457,9 @@ export class Soldier {
     this.gun.quaternion.copy(q);
     if (this.carry > 0.5) {
       // hands are full: weapon goes on the back
-      this.gun.position.copy(chest).add(v1.set(0.06, long ? -0.1 : -0.5, 0.2).applyQuaternion(yawQ));
+      this.gun.position
+        .copy(chest)
+        .add(v1.set(long ? 0.02 : 0.2, long ? -0.36 : -0.52, long ? 0.24 : 0.06).applyQuaternion(yawQ));
       this.gun.quaternion.copy(yawQ).multiply(long ? E(1.35, 0, 0.45) : E(-1.4, 0, 0));
     }
     // gun is a child of root: convert world to local

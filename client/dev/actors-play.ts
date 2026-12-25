@@ -1,7 +1,9 @@
 /** Actors on a plain lit stage. ?m=view|players|boom|death, advanced to an exact moment so screenshots are repeatable; live=1 keeps running. */
 import * as THREE from 'three';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import type { Assets, Environment, ViewState } from '../api.ts';
 import { createActors } from '../actors/index.ts';
+import { Rig, SIDES, grip } from '../actors/rig.ts';
 import { type WeaponId, SLOTS, WEAPONS, heldPose } from '../../shared/combat.ts';
 import { buildMap } from '../../shared/map.ts';
 import type { V3 } from '../../shared/math.ts';
@@ -72,6 +74,55 @@ export function play(r: THREE.WebGLRenderer, A: Assets, q: URLSearchParams, info
     draws += r.info.render.calls;
     tris += r.info.render.triangles;
   };
+  if (mode === 'hand') {
+    // Four copies of the left and right hand closing on a bar, to judge finger curl and palm direction.
+    act.showView(false);
+    for (let i = 0; i < 4; i++)
+      for (const side of SIDES) {
+        const body = SkeletonUtils.clone(A.gltf('soldier').scene),
+          at = new THREE.Vector3(i * 0.3 - 0.45, side === 'Left' ? 1.35 : 1.1, 0),
+          skins: THREE.SkinnedMesh[] = [];
+        body.traverse(o => {
+          const m = o as THREE.SkinnedMesh;
+          if (m.isSkinnedMesh) skins.push(m);
+          m.frustumCulled = false;
+        });
+        body.position.set(at.x, 0, 0.5);
+        scene.add(body);
+        body.updateMatrixWorld(true);
+        for (const m of skins) {
+          // keep only the hand
+          const g = m.geometry.clone(),
+            si = g.attributes.skinIndex,
+            sw = g.attributes.skinWeight,
+            ok = (v: number) => {
+              let t = 0;
+              for (let k = 0; k < 4; k++)
+                if (m.skeleton.bones[si.getComponent(v, k)].name.includes(`${side}Hand`)) t += sw.getComponent(v, k);
+              return t > 0.5;
+            };
+          const ix = [...(g.index!.array as Uint16Array)],
+            out: number[] = [];
+          for (let k = 0; k < ix.length; k += 3)
+            if (ok(ix[k]) && ok(ix[k + 1]) && ok(ix[k + 2])) out.push(...ix.slice(k, k + 3));
+          g.setIndex(out);
+          m.geometry = g;
+        }
+        const rig = new Rig(skins.find(s => /Mesh/i.test(s.name)) ?? skins[0]),
+          sg = side === 'Left' ? 1 : -1,
+          space = new THREE.Matrix4().makeTranslation(at.x, at.y, at.z);
+        rig.hand(side, grip([-sg * 0.03, 0, 0.09], [0, 0, -1], [sg, 0, 0], i / 3), space, new THREE.Vector3(0, -1, 0));
+        const bar = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.012, 0.012, 0.2),
+          new THREE.MeshStandardMaterial({ color: '#a33' }),
+        );
+        bar.position.copy(at);
+        scene.add(bar);
+        body.updateMatrixWorld(true);
+      }
+    camera.position.set(num('x', 0), num('y', 1.7), num('z', -0.9));
+    camera.lookAt(0, 1.22, 0);
+  }
   const DT = 1 / 60;
   let tick = 0,
     step: (dt: number, i: number) => void = () => undefined,
@@ -122,7 +173,7 @@ export function play(r: THREE.WebGLRenderer, A: Assets, q: URLSearchParams, info
       act.updateView(s, dt);
     };
     if (q.has('reload')) end = warm + Math.round(num('reload', 0.5) * def.reload * 60);
-  } else {
+  } else if (mode !== 'hand') {
     act.showView(false);
     const look = (p: V3, t: V3) => {
       camera.position.set(...p);
@@ -264,6 +315,19 @@ export function play(r: THREE.WebGLRenderer, A: Assets, q: URLSearchParams, info
     tick++;
   };
   while (tick < end) advance();
+  if (q.has('o')) {
+    // look at the first-person rig from outside: o=yaw offset, oy, od distance, tz how far ahead
+    const t = new THREE.Vector3(num('tx', 0.13), num('ty', -0.17), -num('tz', 0.5)).applyMatrix4(
+      viewCamera.matrixWorld,
+    );
+    viewCamera.position
+      .copy(t)
+      .add(
+        new THREE.Vector3(Math.sin(num('o', 0)), num('oy', 0.3), Math.cos(num('o', 0))).multiplyScalar(num('od', 0.6)),
+      );
+    viewCamera.lookAt(t);
+    viewCamera.updateMatrixWorld();
+  }
   draw();
   info.textContent = `${q.toString()}  draws ${draws} tris ${tris}`;
   document.title = 'ready';
