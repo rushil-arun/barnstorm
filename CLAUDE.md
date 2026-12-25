@@ -9,7 +9,7 @@ Goals, in order: realism, low latency, playable matches. 1v1/2v2/3v3, one map, f
 - `assets-src/` (raw, ignored) -> `npm run assets` -> `public/assets/`.
 
 ## Workflow
-`npm run check` = format, lint, types, repo guard, tests, all in parallel (~5 s; run one with `npm run check:lint` etc.). The pre-commit hook runs it on exactly the staged files; CI repeats it. `npm run format` fixes layout.
+`npm run check` = format, lint, types, repo guard, tests and build, all in parallel (~5 s; run one with `npm run check:lint` etc.). The pre-commit hook runs it on exactly the staged files; CI repeats it. `npm run format` fixes layout.
 When corrected, or when a mistake repeats, follow the `correct` skill: enforce it in code rather than adding a line here.
 
 ## Rules and what enforces them
@@ -23,7 +23,7 @@ When corrected, or when a mistake repeats, follow the `correct` skill: enforce i
 | No HTML from strings | lint |
 | Every message and union case is handled | lint: exhaustive switch |
 | No lost promises, `any`, compiler silencing, skipped tests or sleeps in tests | lint |
-| No red commits | pre-commit hook, CI |
+| No red commits, no broken builds | pre-commit hook, CI |
 | No Mixamo file, secrets, server addresses or oversized art in this public repo | `tools/check-repo.ts`, `.gitignore` |
 | Checks themselves work | `test/lint.test.ts` fails a real mistake against each |
 

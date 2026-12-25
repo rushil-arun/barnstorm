@@ -10,7 +10,7 @@
     "assets": "node tools/build-assets.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "build": "vite build && esbuild server/main.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/server/main.js",
+    "build": "vite build && esbuild ./server/main.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/server/main.js",
     "start": "node dist/server/main.js",
     "format": "prettier --write .",
     "check": "concurrently --group --kill-others-on-fail=false \"npm:check:*\"",
@@ -19,7 +19,8 @@
     "check:lint": "eslint . --max-warnings 0",
     "check:types": "tsc --noEmit",
     "check:repo": "node tools/check-repo.ts",
-    "check:test": "vitest run"
+    "check:test": "vitest run",
+    "check:build": "CHECK_ONLY=1 vite build --logLevel warn && esbuild ./server/main.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=/dev/null"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
