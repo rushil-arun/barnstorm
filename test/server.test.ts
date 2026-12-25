@@ -5,11 +5,11 @@ import { type Conn, Room } from '../server/room.ts';
 import { MAP } from '../server/structure.ts';
 import { World, makeBox } from '../shared/world.ts';
 import { B, cloneMove, type Input } from '../shared/movement.ts';
-import { newArms } from '../shared/combat.ts';
+import { cloneArms } from '../shared/combat.ts';
 import { BARN, HOUSE } from '../shared/map.ts';
 import { type ServerMsg, type Snapshot, decodeSnapshot, quantInput } from '../shared/protocol.ts';
 import { type PropKind } from '../shared/props.ts';
-import { rng, type V3 } from '../shared/math.ts';
+import { dist, rng, type V3 } from '../shared/math.ts';
 import { stepPlayer } from '../shared/player.ts';
 const R = rng(42);
 beforeAll(initPhysics);
@@ -211,35 +211,131 @@ describe('netcode', () => {
     }
     expect(OPEN[2] - a.move.p[2]).toBeLessThan(7.4 * 2.35);
   });
-  it('client prediction matches the server exactly', () => {
+  it('client prediction matches the server exactly, also while carrying, throwing and frozen', () => {
     const { sim, a, go } = setup();
     sim.spawn(a, [-6, 0.02, 0], 0);
     go(1);
     const w = new World(MAP),
-      mine = cloneMove(a.move),
-      arms = newArms();
+      mine = { move: cloneMove(a.move), arms: cloneArms(a.arms) },
+      actions: Record<string, number> = {};
     let seq = a.lastSeq,
-      y = 0,
-      worst = 0;
-    for (let i = 0; i < 1500; i++) {
-      if (i % 30 === 0) y = R() * 6.28;
+      yaw = 0,
+      worst = 0,
+      carried = 0,
+      frozen = 0;
+    for (let i = 0; i < 4000; i++) {
+      if (i % 30 === 0) yaw = R() * 6.28;
+      if (i % 400 === 0 && !a.held) {
+        // put something within reach, look at it and grab it
+        const at: V3 = [a.move.p[0] - Math.sin(yaw) * 1.3, a.move.p[1] + 1.2, a.move.p[2] - Math.cos(yaw) * 1.3];
+        sim.spawnProp(R() < 0.5 ? 'crate' : 'bucket', at, [0, 0, 0, 1]);
+      }
+      sim.frozen = i % 1000 > 900;
+      const use = i % 400 === 1 ? B.USE : 0,
+        act = i % 400 === 200 ? [B.FIRE, B.PLACE, B.DROP][((i / 400) % 3) | 0] : 0,
+        shoot = i % 200 > 170 ? B.FIRE : 0;
       const inp = quantInput({
         seq: ++seq,
-        buttons: (R() * 128) | (i % 200 > 180 ? B.FIRE : 0),
-        yaw: y,
-        pitch: 0.1,
-        slot: (i / 300) | (0 % 3),
+        buttons: ((R() * 128) & (use ? 0 : 127)) | use | act | shoot,
+        yaw,
+        pitch: use ? -0.2 : 0.1,
+        slot: ((i / 300) | 0) % 3,
       });
       w.alive.set(sim.world.alive);
-      w.props = new Map([...sim.world.props].map(([id, b]) => [id, makeBox(b.p, b.h, sim.props.get(id)!.q, -1, id)]));
-      stepPlayer({ move: mine, arms }, inp, w, { frozen: false, held: null });
+      w.props = new Map([...sim.world.props].map(([id, x]) => [id, makeBox(x.p, x.h, sim.props.get(id)!.q, -1, id)]));
+      const held = a.held?.kind ?? null;
+      if (held) carried++;
+      if (sim.frozen) frozen++;
+      const { action } = stepPlayer(mine, inp, w, { frozen: sim.frozen, held });
+      if (action) actions[action] = (actions[action] ?? 0) + 1;
       sim.pushInputs(a, sim.tick, [inp]);
       sim.step();
-      if (a.held) break;
-      worst = Math.max(worst, Math.hypot(mine.p[0] - a.move.p[0], mine.p[1] - a.move.p[1], mine.p[2] - a.move.p[2]));
+      worst = Math.max(worst, dist(mine.move.p, a.move.p), dist(mine.move.v, a.move.v));
     }
-    expect(worst).toBeLessThan(1e-9);
-    expect(arms.ammo).toEqual(a.arms.ammo);
+    expect(worst).toBe(0);
+    expect(mine.arms).toEqual(a.arms);
+    expect(carried).toBeGreaterThan(200);
+    expect(frozen).toBeGreaterThan(200);
+    expect(actions.throw).toBeGreaterThan(0);
+    expect(actions.place).toBeGreaterThan(0);
+  });
+  it('sheds queued latency once a connection settles', () => {
+    const { sim, a } = setup();
+    sim.spawn(a, OPEN, 0);
+    let seq = 0;
+    const push = (n: number) => {
+      for (let i = 0; i < n; i++) sim.pushInputs(a, sim.tick, [{ seq: ++seq, buttons: 0, yaw: 0, pitch: 0, slot: 0 }]);
+    };
+    push(3); // a burst arrives, then one input per tick
+    for (let t = 0; t < 300; t++) {
+      push(1);
+      sim.step();
+    }
+    expect(seq - a.ack).toBe(0);
+  });
+});
+describe('lobby', () => {
+  const join = (r: Room, name: string) => {
+    const got: ServerMsg[] = [];
+    const m = r.join(name, { send: x => got.push(x), sendFast: () => {} });
+    return {
+      m,
+      got,
+      last: <T extends ServerMsg['t']>(t: T) => got.findLast(x => x.t === t) as Extract<ServerMsg, { t: T }>,
+    };
+  };
+  it('balances teams, starts quick matches when full and refuses extras', () => {
+    const r = new Room('QUIK', 1, true);
+    const a = join(r, 'A');
+    expect(r.phase).toBe('lobby');
+    const b = join(r, 'B');
+    expect([a.m!.team, b.m!.team]).toEqual([0, 1]);
+    expect(r.phase).toBe('countdown');
+    expect(join(r, 'C').m).toBeNull();
+    r.leave(b.m!.id);
+    r.tick();
+    expect(r.phase).toBe('lobby');
+  });
+  it('only the host controls bots and start, and the host role moves on', () => {
+    const r = new Room('HOST', 2, false),
+      a = join(r, 'A').m!,
+      b = join(r, 'B').m!;
+    r.handle(b.id, { t: 'bots', on: true });
+    expect(r.members.size).toBe(2);
+    r.leave(a.id);
+    r.handle(b.id, { t: 'start' });
+    expect(r.phase).toBe('lobby'); // nobody to play against
+    r.handle(b.id, { t: 'bots', on: true });
+    expect(r.members.size).toBe(4);
+    r.handle(b.id, { t: 'start' });
+    expect(r.phase).toBe('countdown');
+  });
+  it('freezes players during the countdown and swaps sides each round', () => {
+    const r = new Room('SIDE', 1, true),
+      a = join(r, 'A').m!,
+      b = join(r, 'B').m!;
+    const start: V3 = [...a.player.move.p];
+    let seq = 0;
+    while (r.phase === 'countdown') {
+      r.input(a.id, r.sim.tick, [{ seq: ++seq, buttons: B.FWD | B.FIRE, yaw: a.player.yaw, pitch: 0, slot: 0 }]);
+      r.tick();
+    }
+    expect(dist(a.player.move.p, start)).toBeLessThan(0.05);
+    expect(a.player.arms.ammo[0]).toBe(12);
+    r.sim.hurt(b.player, 200, a.id, 'rifle', false, start);
+    while (r.round === 1) r.tick();
+    expect(r.score).toEqual([1, 0]);
+    expect(dist(a.player.move.p, start)).toBeGreaterThan(30);
+    expect(b.player.alive).toBe(true);
+  });
+  it('replays identically from the same room code', () => {
+    const play = () => {
+      const r = new Room('SEED', 2, false, true),
+        { got } = join(r, 'A');
+      for (let i = 0; i < 1800; i++) r.tick();
+      return JSON.stringify(got.filter(m => m.t !== 'roster'));
+    };
+    expect(play()).toBe(play());
   });
 });
 describe('match', () => {

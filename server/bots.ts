@@ -178,7 +178,7 @@ export function route(from: number, to: number, jitter: () => number): number[] 
   while (r[0] !== from) r.unshift(P[r[0]]);
   return r;
 }
-const SIGHT = 32; // metres at which a quiet enemy is noticed
+const SIGHT = 28; // metres at which a quiet enemy is noticed
 export class Bot {
   seq = 0;
   skill: number;
@@ -207,8 +207,11 @@ export class Bot {
   private lastHp = 100;
   private visT = 0;
   private visible = false;
+  private hold = 0; // seconds left watching from the current spot
+  private flee = 0; // seconds left falling back to cover
+  private fled = false; // one retreat per fight
   private rand: () => number;
-  constructor(rand: () => number, skill = 0.35 + rand() * 0.45) {
+  constructor(rand: () => number, skill = 0.1 + rand() * 0.5) {
     this.rand = rand;
     this.nadeCd = 4 + rand() * 10;
     this.carryCd = 4 + rand() * 12;
@@ -224,6 +227,10 @@ export class Bot {
     this.carry = 0;
     this.slot = this.rand() < 0.3 ? 1 : 0;
     this.lastHp = 100;
+    this.nadeCd = 6 + this.rand() * 25;
+    this.hold = this.rand() * 2;
+    this.flee = 0;
+    this.fled = false;
   }
   private sees(sim: Sim, me: Player, o: Player): boolean {
     const e = eyePos(me.move);
@@ -235,6 +242,26 @@ export class Bot {
       if (!h) return true;
     }
     return false;
+  }
+  /** Patrol in legs of 8-26 m, so bots work their way across the map instead of charging through the middle. */
+  private nearbyGoal(from: V3): V3 {
+    const legs = navGraph().n.filter(n => dist(n, from) > 8 && dist(n, from) < 26);
+    return legs[(this.rand() * legs.length) | 0] ?? [0, 0, 0];
+  }
+  /** Path to the closest waypoint the enemy cannot see. */
+  private coverFrom(sim: Sim, me: Player, foe: Player): number[] | null {
+    const g = navGraph(),
+      eye = eyePos(foe.move),
+      order = g.n.map((n, i) => [dist(n, me.move.p), i]).sort((a, b) => a[0] - b[0]);
+    for (const [d, i] of order) {
+      if (d > 16) break;
+      const r = sub(add(g.n[i], [0, 1.2, 0]), eye);
+      if (d > 2 && sim.world.raycast(eye, norm(r), len(r))) {
+        const path = route(order[0][1], i, this.rand);
+        if (path.length) return path;
+      }
+    }
+    return null;
   }
   think(sim: Sim, me: Player): Input {
     const m = me.move,
@@ -302,7 +329,11 @@ export class Bot {
     if (t && vis) {
       if ((this.errT -= DT) <= 0) {
         this.errT = 0.22;
-        const s = (0.15 - 0.08 * this.skill) / (0.6 + this.seen * 0.7) + 0.012 + 0.01 * Math.min(1, len(t.move.v) / 7);
+        const s =
+          (0.19 - 0.08 * this.skill) / (0.6 + this.seen * 0.6) +
+          0.034 -
+          0.016 * this.skill +
+          0.02 * Math.min(1, len(t.move.v) / 7);
         this.err = [
           this.err[0] * 0.3 + (this.rand() - 0.5) * 2.4 * s,
           this.err[1] * 0.3 + (this.rand() - 0.5) * 1.5 * s,
@@ -329,10 +360,22 @@ export class Bot {
               : a.ammo[2] + a.reserve[2] > 0
                 ? 2
                 : 3;
-      if (a.reload === 0 && a.swap === 0) this.slot = want;
+      const drawing = this.slot === 4 && this.nadeCd < 0; // keep the grenade out until it is thrown
+      if (a.reload === 0 && a.swap === 0 && !drawing) this.slot = want;
     }
-    // ---- movement
-    if (t && vis && D < 32) {
+    if (!t && this.slot === 4) this.slot = 0;
+    // ---- movement: fight, fall back when badly hurt, otherwise patrol and hold positions
+    this.flee -= DT;
+    if (!t && this.lastSeenAge > 6) this.fled = false;
+    if (t && vis && me.hp < 50 && !this.fled && D > 5) {
+      const cover = this.coverFrom(sim, me, t);
+      this.fled = true;
+      if (cover) {
+        this.path = cover;
+        this.flee = 3;
+      }
+    }
+    if (t && vis && D < 32 && this.flee <= 0) {
       if ((this.strafeT -= DT) <= 0) {
         this.strafeT = 0.45 + this.rand() * 0.9;
         this.strafe = this.rand() < 0.18 ? 0 : -this.strafe || 1;
@@ -347,7 +390,12 @@ export class Bot {
       if (this.strafe < 0) b |= B.LEFT;
       this.path = [];
     } else {
-      if (!this.path.length) {
+      if (vis || this.lastSeenAge < 1) this.hold = 0;
+      if (!this.path.length && this.hold > 0) {
+        this.hold -= DT;
+        this.scan += DT;
+        goalYaw = this.yaw + Math.sin(this.scan * 0.9) * 0.35;
+      } else if (!this.path.length) {
         const g = navGraph(),
           near = g.n
             .map((n, i) => [dist(n, m.p) + Math.abs(n[1] - m.p[1]) * 6, i])
@@ -369,7 +417,7 @@ export class Bot {
         if (this.lastSeen && this.lastSeenAge < 8) goal = this.lastSeen;
         else if (enemies.length && this.rand() < 0.12)
           goal = add(enemies[0].move.p, [(this.rand() - 0.5) * 30, 0, (this.rand() - 0.5) * 30]);
-        else goal = g.n[(this.rand() * g.n.length) | 0];
+        else goal = this.nearbyGoal(m.p);
         const to = g.n.reduce(
           (k, n, i) =>
             dist(n, goal) + Math.abs(n[1] - goal[1]) * 3 < dist(g.n[k], goal) + Math.abs(g.n[k][1] - goal[1]) * 3
@@ -387,6 +435,7 @@ export class Bot {
           dz = n[2] - m.p[2];
         if (Math.hypot(dx, dz) < 0.6) {
           this.path.shift();
+          if (!this.path.length) this.hold = this.flee > 0 ? 3 : 1.5 + this.rand() * 5;
         } else moveYaw = Math.atan2(-dx, -dz);
       }
       if (moveYaw !== null) {
@@ -421,19 +470,20 @@ export class Bot {
         this.slot = 4;
       }
       if (this.slot === 4 && a.slot === 4) {
-        if (a.swap === 0 && a.ammo[4] > 0) {
+        if (this.nadeCd > 0 || a.ammo[4] === 0)
+          this.slot = 0; // thrown on an earlier tick: switch back only now
+        else if (a.swap === 0) {
           this.pitch += 0.1;
           press(B.FIRE);
-          this.nadeCd = 14 + this.rand() * 12;
+          this.nadeCd = 18 + this.rand() * 15;
         }
-        if (this.nadeCd > 0) this.slot = 0;
       } else if (aim < tol && this.rest <= 0 && D < (a.slot === 3 ? 2.4 : a.slot === 1 ? 18 : 90)) {
         if (w.auto) b |= B.FIRE;
         else press(B.FIRE);
         this.burst += DT;
         if (this.burst > 0.3 + this.skill * 0.25) {
           this.burst = 0;
-          this.rest = 0.4 + this.rand() * 0.6;
+          this.rest = 0.5 + this.rand() * 0.7;
         }
       }
     }

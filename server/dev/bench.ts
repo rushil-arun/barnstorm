@@ -11,6 +11,8 @@ const wins = [0, 0],
 let shots = 0,
   hits = 0,
   timeouts = 0,
+  grenades = 0,
+  thrown = 0,
   ticks = 0,
   stuck = 0,
   samples = 0;
@@ -18,7 +20,9 @@ const start = performance.now();
 for (let g = 0; g < Number(matches); g++) {
   const r = new Room(`${seed}${g}`, Number(mode) as Mode, false, false);
   const count = (m: ServerMsg) => {
-    if (m.t === 'shot' && m.w !== 'grenade') {
+    if (m.t === 'arm') grenades++;
+    else if (m.t === 'unhold' && m.how === 'throw') thrown++;
+    else if (m.t === 'shot' && m.w !== 'grenade') {
       shots++;
       if (m.hits.some(h => h.on === 'player')) hits++;
     } else if (m.t === 'die') causes[m.cause] = (causes[m.cause] ?? 0) + 1;
@@ -66,6 +70,8 @@ console.log(
     timeouts,
     wins,
     causes,
+    grenades,
+    propsThrown: thrown,
     hitPct: Math.round((100 * hits) / shots),
     stuckPct: +((100 * stuck) / samples).toFixed(1),
     msPerTick: +((performance.now() - start) / ticks).toFixed(3),
