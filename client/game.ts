@@ -789,7 +789,7 @@ export class Game {
     if (this.alive) {
       if (this.held)
         prompt = null; // the carry panel lists these controls
-      else if (this.move.zip >= 0) prompt = 'X  Let go';
+      else if (this.move.zip >= 0) prompt = 'SPACE  Let go';
       else if (zip) prompt = 'E  Ride zip line';
       else if (aim !== null) prompt = `E  Pick up ${LABEL[this.props.get(aim)!.state.kind]}`;
     }
