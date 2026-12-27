@@ -12,7 +12,7 @@ const KEYS: Record<string, number> = {
   ArrowLeft: B.LEFT,
   KeyD: B.RIGHT,
   ArrowRight: B.RIGHT,
-  Space: B.SCOPE,
+  Space: B.JUMP,
   KeyC: B.CROUCH,
   ControlLeft: B.CROUCH,
   ShiftLeft: B.SPRINT,
@@ -22,8 +22,24 @@ const KEYS: Record<string, number> = {
   KeyF: B.PLACE,
   KeyV: B.KICK,
   KeyQ: B.DROP,
-  KeyX: B.JUMP,
 };
+type Pointer = 'mouse' | 'trackpad';
+/** Browsers don't say whether a mouse is plugged in, so these two tell from what only one of the devices can do. */
+export function pointerFromButtons(e: Pick<MouseEvent, 'button' | 'buttons'>): Pointer | null {
+  // A trackpad has no middle or side buttons, and cannot hold left and right together.
+  return e.button === 1 || e.button > 2 || (e.buttons & 3) === 3 ? 'mouse' : null;
+}
+export function pointerFromWheel(e: { deltaY: number; wheelDeltaY?: number }): Pointer | null {
+  const raw = Math.abs(e.wheelDeltaY ?? 0);
+  if (!raw) return null;
+  // A wheel turns in whole notches of 120. Trackpads report any amount, always 3 per pixel in Chrome,
+  // so a trackpad swipe that happens to land on 120 is told apart by that ratio.
+  if (raw % 120) return 'trackpad';
+  return Math.abs(raw - 3 * Math.abs(e.deltaY)) > 1 ? 'mouse' : null;
+}
+/** What a key does. Without a mouse Q also scopes: carrying something rules out aiming, so it never does both. */
+export const keyButtons = (code: string, hasMouse: boolean) =>
+  (KEYS[code] ?? 0) | (code === 'KeyQ' && !hasMouse ? B.SCOPE : 0);
 export class Controls {
   yaw = 0;
   pitch = 0;
@@ -35,6 +51,8 @@ export class Controls {
   dy = 0;
   settings: Settings;
   onLock: (on: boolean) => void = () => {};
+  /** Latest evidence wins, so plugging a mouse in or out mid-match is noticed. */
+  private hasMouse = false;
   private held = new Set<string>();
   private mouse = 0;
   private tapped = 0;
@@ -54,7 +72,7 @@ export class Controls {
       if (KEYS[e.code] || e.code === 'Tab') e.preventDefault();
       if (!e.repeat && KEYS[e.code]) {
         this.held.add(e.code);
-        this.tapped |= KEYS[e.code];
+        this.tapped |= keyButtons(e.code, this.hasMouse);
       }
     });
     addEventListener('keyup', e => {
@@ -62,6 +80,7 @@ export class Controls {
       if (e.code === 'Tab') this.tab = false;
     });
     addEventListener('mousedown', e => {
+      this.notice(pointerFromButtons(e));
       if (!this.active) return;
       const b = e.button === 0 ? B.FIRE : e.button === 2 ? B.ADS : 0;
       this.mouse |= b;
@@ -76,6 +95,7 @@ export class Controls {
     addEventListener(
       'wheel',
       e => {
+        this.notice(pointerFromWheel(e));
         if (!this.active) return;
         const t = performance.now();
         if (t - this.lastWheel < 90 || Math.abs(e.deltaY) < 3) return;
@@ -98,6 +118,9 @@ export class Controls {
       if (!this.active || Math.abs(e.movementX) > 600 || Math.abs(e.movementY) > 600) return; // Chrome sometimes reports a bogus jump on lock
       this.look(e.movementX, e.movementY);
     });
+  }
+  private notice(p: Pointer | null) {
+    if (p) this.hasMouse = p === 'mouse';
   }
   look(mx: number, my: number) {
     const s = this.settings,
@@ -159,7 +182,7 @@ export class Controls {
   /** Buttons for one tick. A tap shorter than a tick still registers. */
   sample() {
     let b = this.mouse | this.tapped;
-    for (const k of this.held) b |= KEYS[k];
+    for (const k of this.held) b |= keyButtons(k, this.hasMouse);
     this.tapped = 0;
     return b;
   }
