@@ -649,7 +649,7 @@ html {
   margin: -1.3rem 0 0 -1.3rem;
   opacity: 0;
   fill: none;
-  stroke: #fff;
+  stroke: #ff3b30;
   stroke-width: 2.6;
   stroke-linecap: round;
   filter: drop-shadow(0 0 1px #000);
@@ -658,8 +658,8 @@ html {
   stroke: var(--sun);
 }
 .bs .marker.kill {
-  stroke: #ff5a3c;
-  stroke-width: 3.6;
+  stroke: #ff3b30;
+  stroke-width: 4.4;
 }
 .bs .marker.on {
   animation: mk 0.28s ease-out;
@@ -678,6 +678,43 @@ html {
   }
   100% {
     opacity: 0;
+  }
+}
+.bs .dealt {
+  left: calc(50% + 1.7rem);
+  bottom: calc(50% + 1.1rem);
+  display: flex;
+  flex-direction: column-reverse;
+}
+.bs .dealt b {
+  color: #ff3b30;
+  font-size: 2.1rem;
+  font-variant-numeric: tabular-nums;
+  text-shadow:
+    0 0 2px #000,
+    0 1px 3px rgb(0 0 0/0.8);
+  transform-origin: 0 100%;
+  opacity: 0;
+}
+.bs .dealt .kill {
+  font-size: 2.8rem;
+}
+.bs .dealt .on {
+  animation: dealt 1s ease-out;
+}
+@keyframes dealt {
+  0% {
+    opacity: 1;
+    transform: scale(1.3);
+  }
+  12%,
+  65% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-0.6rem);
   }
 }
 .bs .reload {
@@ -1177,6 +1214,7 @@ html {
     transition: none !important;
   }
   .bs .marker.on,
+  .bs .dealt .on,
   .bs .countnum.on {
     animation-name: fade;
   }
