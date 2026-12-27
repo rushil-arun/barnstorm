@@ -59,6 +59,7 @@ const CONTROLS: [string, string][] = [
   ['C', 'Crouch, or slide while sprinting'],
   ['Left click', 'Fire, or throw what you carry'],
   ['Right click', 'Aim'],
+  ['Hold X', 'Aim gradually, without a mouse'],
   ['R', 'Reload'],
   ['E', 'Pick up, or grab a zip line'],
   ['F', 'Place upright: ladders, bomb'],
