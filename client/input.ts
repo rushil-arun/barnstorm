@@ -22,6 +22,7 @@ const KEYS: Record<string, number> = {
   KeyF: B.PLACE,
   KeyV: B.KICK,
   KeyQ: B.DROP,
+  KeyX: B.SCOPE,
 };
 export class Controls {
   yaw = 0;
