@@ -491,6 +491,9 @@ export const createUI: CreateUI = (h: UIHandlers): UI => {
       'reticle',
     ),
   );
+  // Beside the crosshair rather than over the victim, so a hit through a wall never reveals where they are.
+  const dealt = el('div', 'dealt'),
+    dealtTo = new Map<number, { n: HTMLElement; sum: number; expire: () => void }>();
   const dmgRing = el('div', 'dmg'),
     arcs = Array.from({ length: 5 }, () => {
       const a = el('i');
@@ -553,6 +556,7 @@ export const createUI: CreateUI = (h: UIHandlers): UI => {
     dmgRing,
     cross,
     marker,
+    dealt,
     reload,
     compass,
     top,
@@ -838,10 +842,23 @@ export const createUI: CreateUI = (h: UIHandlers): UI => {
         restart(count, 'on');
       }
     },
-    hitMarker(head, kill) {
+    hitEnemy(victim, dmg, head, kill) {
       marker.classList.toggle('head', head);
       marker.classList.toggle('kill', kill);
       restart(marker, 'on');
+      const old = dealtTo.get(victim),
+        n = old?.n ?? el('b'),
+        sum = (old?.sum ?? 0) + dmg;
+      old?.expire();
+      if (!old) dealt.append(n);
+      n.textContent = String(sum);
+      n.classList.toggle('kill', kill);
+      restart(n, 'on');
+      const expire = timers.after(1000, () => {
+        n.remove();
+        dealtTo.delete(victim);
+      });
+      dealtTo.set(victim, { n, sum, expire });
     },
     damageFrom(angle) {
       const a = arcs[arcN++ % arcs.length];

@@ -477,7 +477,7 @@ export class Game {
           const d = sub(m.from, this.move.p);
           this.ui.damageFrom(-wrapAngle(Math.atan2(-d[0], -d[2]) - this.ctl.yaw));
         } else if (m.by === this.id) {
-          this.ui.hitMarker(m.head, m.hp <= 0);
+          this.ui.hitEnemy(m.id, m.dmg, m.head, m.hp <= 0);
           this.snd.play(m.head ? 'headshot' : 'hit');
         }
         break;

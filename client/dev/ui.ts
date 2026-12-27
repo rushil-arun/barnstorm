@@ -100,7 +100,8 @@ const S: Record<string, () => void> = {
     hud({ hp: 22, ammo: 0, weapon: 'shotgun', reload: 0.6, spread: 0.07, timeLeft: 7 });
     const f = () => {
       ui.damageFrom(0.9);
-      ui.hitMarker(true, false);
+      ui.hitEnemy(3, 34, true, false);
+      ui.hitEnemy(4, 100, false, true);
     };
     f();
     setInterval(f, 1200);

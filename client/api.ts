@@ -197,7 +197,7 @@ export interface UI {
   hud(h: HudState): void;
   phase(p: Phase, round: number, score: [number, number], winner: number, myTeam: 0 | 1): void;
   countdown(n: number): void;
-  hitMarker(head: boolean, kill: boolean): void;
+  hitEnemy(victim: number, dmg: number, head: boolean, kill: boolean): void; // hits on one victim in quick succession add up
   damageFrom(angle: number): void; // radians relative to view, 0 = ahead, positive = right
   kill(killer: string, victim: string, cause: Cause, head: boolean, killerTeam: 0 | 1 | -1, mine: boolean): void;
   scoreboard(show: boolean, players: RosterEntry[], score: [number, number], myTeam: 0 | 1): void;
