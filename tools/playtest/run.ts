@@ -66,6 +66,10 @@ interface Result {
   failed: string[];
   lines: string[];
 }
+async function picture(page: Page, file: string) {
+  await page.evaluate(() => window.__bs.drive.frame());
+  await page.screenshot({ path: file, timeout: 120_000 });
+}
 async function open(browser: Browser, url: string, problems: string[]) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   page.on('pageerror', e => problems.push(`uncaught: ${e.message}`));
@@ -75,6 +79,10 @@ async function open(browser: Browser, url: string, problems: string[]) {
   await page.goto(url);
   await page.waitForFunction(() => '__bs' in window, null, { timeout: 90_000 });
   await page.evaluate(() => window.__bs.drive.drawOnDemand());
+  // The first picture of a match builds the last shaders, which can take most of a minute. Do that before any clock counts.
+  await page.evaluate(() => window.__bs.drive.sandbox());
+  await picture(page, path.join(out, 'warm-up.png'));
+  await page.evaluate(() => window.__bs.drive.leave());
   return page;
 }
 async function playOne(page: Page, s: Scenario, problems: string[]): Promise<Result> {
@@ -90,9 +98,8 @@ async function playOne(page: Page, s: Scenario, problems: string[]): Promise<Res
       if (!ok) failed.push(line);
     },
     async shot(name) {
-      await page.evaluate(() => window.__bs.drive.frame());
       const file = path.join(out, `${slug}--${name}.png`);
-      await page.screenshot({ path: file });
+      await picture(page, file);
       const { draws, tris } = await page.evaluate(() => window.__bs.env.stats());
       lines.push(`  ${path.basename(file)} (${draws} draw calls, ${Math.round(tris / 1000)}k triangles)`);
     },
