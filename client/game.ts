@@ -153,6 +153,9 @@ export class Game {
   get team(): 0 | 1 {
     return this.roster.get(this.id)?.team ?? 0;
   }
+  propStates(): [number, PropState][] {
+    return [...this.props].map(([id, t]) => [id, t.state]);
+  }
   get serverTick() {
     return (performance.now() / 1000) * TICK_RATE + (Number.isNaN(this.off) ? 0 : this.off);
   }
