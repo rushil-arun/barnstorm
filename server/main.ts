@@ -1,5 +1,6 @@
 /** Entry point: HTTP, WebSocket sessions, room directory and the 60 Hz loop. */
 import { randomInt } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
 import { type IncomingMessage, createServer } from 'node:http';
 import path from 'node:path';
 import { WebSocket, WebSocketServer } from 'ws';
@@ -19,6 +20,8 @@ const MAX_ROOMS = Number(process.env.MAX_ROOMS ?? 12);
 const MAX_PER_IP = Number(process.env.MAX_PER_IP ?? 12);
 const EMPTY_ROOM_MS = 5000;
 const HEARTBEAT_MS = 8000;
+/** Which build this is (commits on main), so that anyone can see what is live. 0 when it was not deployed. */
+const BUILD = existsSync('BUILD') ? Number(readFileSync('BUILD', 'utf8')) : 0;
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O
 
 const rooms = new Map<string, Room>();
@@ -35,6 +38,7 @@ function health() {
   const q = (f: number) => +(t[Math.floor(t.length * f)] ?? 0).toFixed(2);
   return {
     ok: true,
+    build: BUILD,
     rooms: rooms.size,
     players: [...rooms.values()].reduce((s, r) => s + r.humans.length, 0),
     tickMs: { p50: q(0.5), p99: q(0.99) },

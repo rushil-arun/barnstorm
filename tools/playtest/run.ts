@@ -28,7 +28,12 @@ async function character() {
   if (existsSync(path.join(repo, 'public/assets/model/soldier.glb'))) return;
   const raw = path.join(repo, 'assets-src/model/Soldier.glb');
   if (!existsSync(raw)) {
-    const r = await fetch(SOLDIER);
+    let r = await fetch(SOLDIER);
+    // GitHub answers 429 or 5xx now and then, which once kept a good build of main from going live.
+    for (let wait = 2; !r.ok && (r.status === 429 || r.status >= 500) && wait <= 32; wait *= 2) {
+      await sleep(wait * 1000);
+      r = await fetch(SOLDIER);
+    }
     if (!r.ok) throw new Error(`could not download the character: HTTP ${r.status}`);
     mkdirSync(path.dirname(raw), { recursive: true });
     writeFileSync(raw, Buffer.from(await r.arrayBuffer()));
