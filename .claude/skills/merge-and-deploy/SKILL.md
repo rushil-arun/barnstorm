@@ -29,6 +29,7 @@ Confirm that the `release` job succeeded, and that the site is healthy afterward
 gh api repos/{owner}/{repo}/releases/latest --jq '[.tag_name, .target_commitish] | @tsv'
 curl -s https://toofangame.duckdns.org/healthz
 ```
+A cloud session may not be allowed to reach the site. Then say that it was not checked; do not call it live.
 Bad build live? Revert the merge in a PR and merge that. Never delete a release to undo one: the server only moves forward.
 
 ## Deploy by hand
