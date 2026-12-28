@@ -192,6 +192,7 @@ if (import.meta.env.DEV) {
     map,
     renderer,
     join,
+    leave: quit,
   };
   Object.assign(window, { __bs: Object.assign(bs, { drive: new Driver(bs) }) });
 }

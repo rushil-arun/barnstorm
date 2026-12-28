@@ -1,0 +1,243 @@
+/**
+ * What must work in the running game, played through the real client, network and server.
+ * Add a scenario here with every change a player can notice; a fixed bug gets one that failed before the fix.
+ */
+import type { Driver } from '../../client/dev/drive.ts';
+import type { Game } from '../../client/game.ts';
+import type { Net } from '../../client/net.ts';
+import type { Environment } from '../../client/api.ts';
+import type { Controls } from '../../client/input.ts';
+import type { V3 } from '../../shared/math.ts';
+import type { Mode } from '../../shared/protocol.ts';
+
+/** The test hook that client/main.ts installs in development builds. */
+export interface Hook {
+  readonly game: Game | null;
+  readonly net: Net | null;
+  readonly env: Environment;
+  readonly ctl: Controls;
+  readonly drive: Driver;
+}
+declare global {
+  interface Window {
+    __bs: Hook;
+  }
+}
+export interface Play {
+  /** Runs `fn` inside the page. It cannot see variables from outside: pass them as `arg`. */
+  run<A, T>(fn: (arg: A) => T | Promise<T>, arg: A): Promise<T>;
+  /** Fails the scenario unless `ok`. `detail` is printed either way, so passing runs can be compared. */
+  check(what: string, ok: boolean, detail: unknown): void;
+  /** Saves a picture, with the HUD. Look at it: no check can see a floating object or a hand through a wall. */
+  shot(name: string): Promise<void>;
+  /** A real key press, as opposed to the scripted buttons of `drive`. */
+  key(code: string, ms: number): Promise<void>;
+}
+export interface Scenario {
+  name: string;
+  mode: 'sandbox' | Mode; // sandbox = opponent stands still; a number = practice against bots
+  /** Rejected predictions this scenario may cause. Shoving loose props costs a few; anything else should cost none. */
+  corrections: number;
+  play(t: Play): Promise<void>;
+}
+
+const far = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+/** Walks up to the prop of this kind nearest to a point, and looks at it. Returns its id and position. */
+const approach = (t: Play, kind: string, near: [number, number], stand: [number, number]) =>
+  t.run(
+    async ({ kind, near, stand }) => {
+      const { drive, game } = window.__bs;
+      await drive.go([stand], 0.3);
+      const id = drive.nearest(kind, near),
+        p = drive.prop(id);
+      if (!p || !game) throw new Error(`no ${kind} near ${near.join(',')}`);
+      drive.aim(p);
+      await drive.wait(100);
+      return { id, p };
+    },
+    { kind, near, stand },
+  );
+const pickUp = (t: Play) =>
+  t.run(async () => {
+    const { drive } = window.__bs;
+    await drive.press(drive.B.USE);
+    await drive.until(() => window.__bs.game?.held !== null, 1500, 'something in the hands');
+    return window.__bs.game?.held ?? null;
+  }, null);
+const settle = (t: Play, id: number, ms: number) =>
+  t.run(
+    async ({ id, ms }) => {
+      await window.__bs.drive.wait(ms);
+      return window.__bs.drive.prop(id);
+    },
+    { id, ms },
+  );
+
+export const SCENARIOS: Scenario[] = [
+  {
+    name: 'join and keys',
+    mode: 'sandbox',
+    corrections: 0,
+    async play(t) {
+      const link = await t.run(() => window.__bs.net?.transport ?? 'none', null);
+      t.check('plays over UDP', link === 'UDP', link);
+      await t.shot('spawn');
+      const at = () => t.run((): V3 => [...window.__bs.game!.move.p], null);
+      const from = await at();
+      await t.key('KeyW', 700);
+      const to = await at();
+      t.check('W walks', far(from, to) > 2, far(from, to));
+      await t.key('Digit2', 60);
+      await t.run(() => window.__bs.drive.wait(700), null);
+      const slot = await t.run(() => window.__bs.game!.arms.slot, null);
+      t.check('2 draws the second weapon', slot === 1, slot);
+      await t.shot('second-weapon');
+    },
+  },
+  {
+    name: 'shoot and reload',
+    mode: 'sandbox',
+    corrections: 2,
+    async play(t) {
+      const r = await t.run(async () => {
+        const { drive, game } = window.__bs;
+        if (!game) throw new Error('no match');
+        await drive.go([[-31, 8]]);
+        const mag = game.arms.ammo[0];
+        for (let i = 0; i < 3; i++) await drive.press(drive.B.FIRE, 40);
+        await drive.wait(300);
+        const left = game.arms.ammo[0];
+        await drive.press(drive.B.RELOAD);
+        await drive.wait(2500);
+        return { mag, left, after: game.arms.ammo[0] };
+      }, null);
+      t.check('shots use ammunition', r.left < r.mag, r);
+      t.check('reloading fills the magazine', r.after === r.mag, r);
+    },
+  },
+  {
+    name: 'carry and throw',
+    mode: 'sandbox',
+    corrections: 9,
+    async play(t) {
+      const hay = await approach(t, 'hay', [-26, 14.3], [-26, 16.2]);
+      const held = await pickUp(t);
+      t.check('picks up the hay bale', held === 'hay', held);
+      await t.shot('carrying-hay');
+      await t.run(async () => {
+        const { drive } = window.__bs;
+        drive.aim([-33, 2, 16]);
+        await drive.wait(100);
+        await drive.press(drive.B.FIRE);
+      }, null);
+      const p = await settle(t, hay.id, 1800);
+      t.check('a throw carries it over 2 m', !!p && far(p, hay.p) > 2, p);
+      await t.shot('thrown-hay');
+    },
+  },
+  {
+    name: 'kick',
+    mode: 'sandbox',
+    corrections: 9,
+    async play(t) {
+      const drum = await approach(t, 'barrel', [-24, 6], [-25.2, 6]);
+      await t.run(() => window.__bs.drive.press(window.__bs.drive.B.KICK), null);
+      const p = await settle(t, drum.id, 1500);
+      t.check('a kick moves the drum over 1 m', !!p && far(p, drum.p) > 1, p && far(p, drum.p));
+    },
+  },
+  {
+    name: 'bomb the barn',
+    mode: 'sandbox',
+    corrections: 9,
+    async play(t) {
+      await t.run(
+        () =>
+          window.__bs.drive.go([
+            [-22, 19],
+            [-1, 18],
+            [-1, 6],
+          ]),
+        null,
+      );
+      await approach(t, 'bomb', [-1, 4.4], [-1, 5.8]);
+      const held = await pickUp(t);
+      t.check('picks up the bomb', held === 'bomb', held);
+      const broken = await t.run(async () => {
+        const { drive, game } = window.__bs;
+        await drive.go([[-3, 6]]);
+        drive.aim([-9, 1.5, 3]);
+        await drive.wait(100);
+        await drive.press(drive.B.FIRE);
+        await drive.go([[0, 14]]);
+        const count = () => [...game!.world.alive].filter(a => !a).length;
+        await drive.until(() => count() > 0, 12000, 'the explosion');
+        await drive.wait(2500);
+        drive.aim([-9, 2, 3]);
+        return count();
+      }, null);
+      t.check('over 100 pieces break', broken > 100, broken);
+      await t.shot('bombed-barn');
+    },
+  },
+  {
+    name: 'silo and zip line',
+    mode: 'sandbox',
+    corrections: 3,
+    async play(t) {
+      const r = await t.run(async () => {
+        const { drive, game } = window.__bs;
+        const { B } = drive;
+        if (!game) throw new Error('no match');
+        await drive.go([
+          [-22, 19],
+          [-1, 18],
+          [-1, 6],
+          [1, -8],
+          [-1, -14.6],
+        ]);
+        drive.aim([-1, 1.66, -19]);
+        drive.hold(B.FWD);
+        await drive.until(() => game.move.p[1] > 9.5, 12000, 'the top of the silo');
+        await drive.wait(300);
+        drive.hold(0);
+        const top = game.move.p[1];
+        await drive.go([[0.6, -17.2]], 0.35);
+        await drive.press(B.USE);
+        await drive.wait(300);
+        return { top, zip: game.move.zip };
+      }, null);
+      t.check('climbs the silo', r.top > 9, r.top);
+      t.check('grabs the zip line', r.zip === 0, r.zip);
+      await t.shot('zip-line');
+      const end = await t.run(async () => {
+        const { drive, game } = window.__bs;
+        await drive.until(() => game!.move.zip < 0 && game!.move.grounded, 12000, 'the landing');
+        return game!.move.p[1];
+      }, null);
+      t.check('lands on the balcony', Math.abs(end - 3) < 0.4, end);
+    },
+  },
+  {
+    name: 'match against bots',
+    mode: 2,
+    corrections: 9,
+    async play(t) {
+      const r = await t.run(async () => {
+        const { drive } = window.__bs;
+        await drive.until(() => window.__bs.game !== null, 10000, 'the match');
+        const game = window.__bs.game!;
+        await drive.until(() => game.phase === 'live' && game.alive, 15000, 'a live round');
+        const start = new Map(game.remote.map(p => [p.id, [...p.p]]));
+        await drive.wait(6000);
+        const moved = game.remote.map(p => {
+          const s = start.get(p.id) ?? p.p;
+          return Math.round(Math.hypot(p.p[0] - s[0], p.p[2] - s[2]));
+        });
+        return { players: game.roster.size, moved };
+      }, null);
+      t.check('four players', r.players === 4, r.players);
+      t.check('every bot goes somewhere', r.moved.length >= 2 && r.moved.every(m => m > 3), r.moved);
+    },
+  },
+];

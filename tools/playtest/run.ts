@@ -1,0 +1,154 @@
+/**
+ * Plays the real game in a browser without a screen, graphics card or person, and fails if a feature is broken.
+ * Usage: node tools/playtest/run.ts [--out dir] [--only text] [--list]
+ */
+import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { type Browser, type Page, chromium } from 'playwright-core';
+import { type Play, SCENARIOS, type Scenario } from './scenarios.ts';
+
+const repo = path.resolve(import.meta.dirname, '../..');
+const option = (name: string) => {
+  const i = process.argv.indexOf(name);
+  return i < 0 ? undefined : process.argv[i + 1];
+};
+const only = option('--only')?.toLowerCase() ?? '',
+  out = path.resolve(option('--out') ?? path.join(tmpdir(), 'toofan-playtest'));
+const SOLDIER = 'https://raw.githubusercontent.com/mrdoob/three.js/r180/examples/models/gltf/Soldier.glb';
+/** Software drawing. Only pictures are drawn, so the match itself still runs at full speed. */
+const FLAGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio'];
+const CLOUD_CHROME = '/opt/pw-browsers/chromium';
+
+/** The character is licensed, so a fresh clone lacks it. Without it players are invisible and pictures prove little. */
+async function character() {
+  if (existsSync(path.join(repo, 'public/assets/model/soldier.glb'))) return;
+  const raw = path.join(repo, 'assets-src/model/Soldier.glb');
+  if (!existsSync(raw)) {
+    const r = await fetch(SOLDIER);
+    if (!r.ok) throw new Error(`could not download the character: HTTP ${r.status}`);
+    mkdirSync(path.dirname(raw), { recursive: true });
+    writeFileSync(raw, Buffer.from(await r.arrayBuffer()));
+  }
+  execFileSync('npm', ['run', '--silent', 'assets', 'soldier'], { cwd: repo, stdio: 'inherit' });
+}
+const freePort = () =>
+  new Promise<number>((ok, fail) => {
+    const s = createServer().on('error', fail);
+    s.listen(0, '127.0.0.1', () => {
+      const a = s.address();
+      s.close(() => (a && typeof a === 'object' ? ok(a.port) : fail(new Error('no port'))));
+    });
+  });
+async function serve(port: number): Promise<ChildProcess> {
+  const file = path.join(out, 'server.log'),
+    log = openSync(file, 'w');
+  const p = spawn(path.join(repo, 'tools/play.sh'), [path.join(out, 'build'), String(port)], {
+    stdio: ['ignore', log, log],
+  });
+  for (let i = 0; i < 240; i++) {
+    if (p.exitCode !== null) break;
+    const ok = await fetch(`http://127.0.0.1:${port}/healthz`).then(
+      r => r.ok,
+      () => false,
+    );
+    if (ok) return p;
+    await sleep(250);
+  }
+  p.kill();
+  throw new Error(`the server did not start:\n${readFileSync(file, 'utf8').slice(-2000)}`);
+}
+interface Result {
+  name: string;
+  failed: string[];
+  lines: string[];
+}
+async function open(browser: Browser, url: string, problems: string[]) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  page.on('pageerror', e => problems.push(`uncaught: ${e.message}`));
+  page.on('console', m => {
+    if (m.type() === 'error') problems.push(`console: ${m.text().slice(0, 300)}`);
+  });
+  await page.goto(url);
+  await page.waitForFunction(() => '__bs' in window, null, { timeout: 90_000 });
+  await page.evaluate(() => window.__bs.drive.drawOnDemand());
+  return page;
+}
+async function playOne(page: Page, s: Scenario, problems: string[]): Promise<Result> {
+  const failed: string[] = [],
+    lines: string[] = [],
+    slug = s.name.replace(/\W+/g, '-');
+  problems.length = 0;
+  const t: Play = {
+    run: (fn, arg) => page.evaluate(fn as never, arg as never),
+    check(what, ok, detail) {
+      const line = `${what}: ${JSON.stringify(detail, (_, v: unknown) => (typeof v === 'number' ? +v.toFixed(2) : v))}`;
+      lines.push(`${ok ? '✓' : '✖'} ${line}`);
+      if (!ok) failed.push(line);
+    },
+    async shot(name) {
+      await page.evaluate(() => window.__bs.drive.frame());
+      const file = path.join(out, `${slug}--${name}.png`);
+      await page.screenshot({ path: file });
+      const { draws, tris } = await page.evaluate(() => window.__bs.env.stats());
+      lines.push(`  ${path.basename(file)} (${draws} draw calls, ${Math.round(tris / 1000)}k triangles)`);
+    },
+    key: (code, ms) => page.keyboard.press(code, { delay: ms }),
+  };
+  try {
+    await page.evaluate(async mode => {
+      const { drive } = window.__bs;
+      if (mode === 'sandbox') await drive.sandbox();
+      else await drive.practice(mode);
+    }, s.mode);
+    await s.play(t);
+    const n = await page.evaluate(() => window.__bs.game?.corrections ?? -1);
+    t.check(`at most ${s.corrections} rejected predictions`, n >= 0 && n <= s.corrections, n);
+  } catch (e) {
+    t.check('runs to the end', false, (e as Error).message.split('\n')[0]);
+    await t.shot('failure').catch(() => lines.push('  no picture of the failure'));
+  }
+  t.check('no errors in the browser', problems.length === 0, problems.slice(0, 5));
+  await page.evaluate(() => window.__bs.drive.leave());
+  return { name: s.name, failed, lines };
+}
+
+const chosen = SCENARIOS.filter(s => s.name.includes(only));
+if (process.argv.includes('--list') || !chosen.length) {
+  console.log(SCENARIOS.map(s => s.name).join('\n'));
+  process.exit(chosen.length ? 0 : 1);
+}
+mkdirSync(out, { recursive: true });
+await character();
+const port = await freePort(),
+  server = await serve(port);
+const browser = await chromium.launch({
+  args: FLAGS,
+  ...(existsSync(CLOUD_CHROME) ? { executablePath: CLOUD_CHROME } : { channel: 'chrome' }),
+});
+const results: Result[] = [];
+try {
+  // Two pages share the scenarios. More would starve each other on a small machine and make timings meaningless.
+  const queue = [...chosen];
+  await Promise.all(
+    Array.from({ length: Math.min(2, queue.length) }, async () => {
+      const problems: string[] = [],
+        page = await open(browser, `http://127.0.0.1:${port}/`, problems);
+      for (let s = queue.shift(); s; s = queue.shift()) {
+        const r = await playOne(page, s, problems);
+        results.push(r);
+        console.log(`${r.failed.length ? '✖' : '✓'} ${r.name}\n${r.lines.map(l => `    ${l}`).join('\n')}`);
+      }
+    }),
+  );
+} finally {
+  await browser.close();
+  server.kill();
+}
+const bad = results.filter(r => r.failed.length);
+console.log(`\n${results.length - bad.length} of ${results.length} scenarios passed. Pictures: ${out}`);
+if (bad.length) console.log(`Failed: ${bad.map(r => r.name).join(', ')}`);
+process.exitCode = bad.length ? 1 : 0;

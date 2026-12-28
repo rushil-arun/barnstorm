@@ -35,7 +35,9 @@ const rand = () => {
 
 // ------------------------------------------------------------------ tiling materials
 const BIG = new Set(['red_brick_03', 'leafy_grass', 'rocky_trail', 'weathered_planks']);
-for (const n of fs.readdirSync(`${SRC}/tex`))
+const texSrc = fs.existsSync(`${SRC}/tex`) ? fs.readdirSync(`${SRC}/tex`) : []; // absent when only one model was fetched
+if (!only && !texSrc.length) throw new Error('No source art in assets-src/. Run tools/fetch-assets.py first.');
+for (const n of texSrc)
   if (want(n))
     for (const m of ['diff', 'nor', 'arm']) {
       const s = BIG.has(n) ? 2048 : 1024,

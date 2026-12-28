@@ -4,11 +4,14 @@ import type { ClientMsg, Mode } from '../../shared/protocol.ts';
 import type { V3 } from '../../shared/math.ts';
 import type { Game } from '../game.ts';
 import type { Controls } from '../input.ts';
+import type { Environment } from '../api.ts';
 import { Timers } from '../timers.ts';
-interface Handle {
+export interface Handle {
   readonly game: Game | null;
   readonly ctl: Controls;
+  readonly env: Environment;
   join(how: 'create' | 'practice', mode: Mode, name: string): Promise<void>;
+  leave(): void;
 }
 export class Driver {
   readonly B = B;
@@ -16,10 +19,36 @@ export class Driver {
   private buttons = 0;
   private bs: Handle;
   private dummies: WebSocket[] = [];
+  private draw: Environment['render'];
+  private wanted: (() => void) | null = null;
   constructor(bs: Handle) {
     this.bs = bs;
+    this.draw = bs.env.render.bind(bs.env);
     const real = bs.ctl.sample.bind(bs.ctl);
     bs.ctl.sample = () => real() | this.buttons;
+  }
+  /**
+   * For computers without a graphics card, where one frame takes seconds: the match keeps running at full speed and
+   * nothing is drawn until frame() asks for it.
+   */
+  drawOnDemand() {
+    this.bs.env.render = (dt, fx) => {
+      const done = this.wanted;
+      this.wanted = null;
+      if (!done) return;
+      this.draw(dt, fx);
+      done();
+    };
+  }
+  /** Draws one frame while drawing is on demand. */
+  frame() {
+    return new Promise<void>(ok => (this.wanted = ok));
+  }
+  /** Back to the menu, so the next match starts on an undamaged map. */
+  leave() {
+    this.buttons = 0;
+    for (const ws of this.dummies.splice(0)) ws.close();
+    this.bs.leave();
   }
   private get g(): Game {
     const g = this.bs.game;
@@ -76,6 +105,19 @@ export class Driver {
   }
   prop(id: number): V3 | null {
     return this.g.world.props.get(id)?.p ?? null;
+  }
+  /** The id of the prop of this kind nearest to a point, or -1. */
+  nearest(kind: string, [x, z]: [number, number]): number {
+    let id = -1,
+      best = Infinity;
+    for (const [k, t] of this.g.propStates()) {
+      const d = Math.hypot(t.p[0] - x, t.p[2] - z);
+      if (t.kind === kind && d < best) {
+        best = d;
+        id = k;
+      }
+    }
+    return id;
   }
   /** Walks through the given x,z points. Jumps when stuck; gives up after 12 s per point. */
   async go(points: [number, number][], stop = 0.5) {
