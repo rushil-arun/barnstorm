@@ -131,19 +131,15 @@ const browser = await chromium.launch({
 });
 const results: Result[] = [];
 try {
-  // Two pages share the scenarios. More would starve each other on a small machine and make timings meaningless.
-  const queue = [...chosen];
-  await Promise.all(
-    Array.from({ length: Math.min(2, queue.length) }, async () => {
-      const problems: string[] = [],
-        page = await open(browser, `http://127.0.0.1:${port}/`, problems);
-      for (let s = queue.shift(); s; s = queue.shift()) {
-        const r = await playOne(page, s, problems);
-        results.push(r);
-        console.log(`${r.failed.length ? '✖' : '✓'} ${r.name}\n${r.lines.map(l => `    ${l}`).join('\n')}`);
-      }
-    }),
-  );
+  // One page, one scenario at a time: a second page loading or drawing takes the processor away for seconds, and then
+  // walking and key presses fail for no fault of the game. Seen on GitHub's machines.
+  const problems: string[] = [],
+    page = await open(browser, `http://127.0.0.1:${port}/`, problems);
+  for (const s of chosen) {
+    const r = await playOne(page, s, problems);
+    results.push(r);
+    console.log(`${r.failed.length ? '✖' : '✓'} ${r.name}\n${r.lines.map(l => `    ${l}`).join('\n')}`);
+  }
 } finally {
   await browser.close();
   server.kill();

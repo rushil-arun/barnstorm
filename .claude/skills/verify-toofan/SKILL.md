@@ -6,7 +6,7 @@ description: Prove a change works in the running game. Use after changing gamepl
 Structure adapted from Lauren Tan's pstack `create-verification-skill` (MIT). `npm run check` proves the code is consistent; only this proves that the game works.
 
 ## Without a screen
-`npm run playtest -- --out <scratch dir>` plays every scenario in `tools/playtest/scenarios.ts` through the real client, network and server, in about a minute, and fails if one breaks. It needs no graphics card, so it is the way to verify in a cloud session, and CI runs it on every PR. `--only <text>` picks scenarios.
+`npm run playtest -- --out <scratch dir>` plays every scenario in `tools/playtest/scenarios.ts` through the real client, network and server, in about two minutes, and fails if one breaks. It needs no graphics card, so it is the way to verify in a cloud session, and CI runs it on every PR. `--only <text>` picks scenarios.
 - **Open the pictures it saves.** A pass says that the numbers are right, not that it looks right.
 - Add a scenario for every change a player can notice, and watch it fail without the change.
 - It draws only the pictures, so it cannot measure frame rate. Compare the draw calls and triangles it prints with those of `main`, and leave feel and smoothness to a real computer.

@@ -10,7 +10,7 @@ Goals, in order: realism, low latency, playable matches. 1v1/2v2/3v3, one map, f
 
 ## Workflow
 `npm run check` = format, lint, types, repo guard, tests and build, all in parallel (~5 s; run one with `npm run check:lint` etc.). The pre-commit hook runs it on exactly the staged files; CI repeats it. `npm run format` fixes layout.
-`npm run playtest` plays the real game without a screen (~1 min) and saves pictures; CI runs it too. Players notice a change? Add a scenario to `tools/playtest/scenarios.ts`.
+`npm run playtest` plays the real game without a screen (~2 min) and saves pictures; CI runs it too. Players notice a change? Add a scenario to `tools/playtest/scenarios.ts`.
 When corrected, or when a mistake repeats, follow the `correct` skill: enforce it in code rather than adding a line here.
 
 ## Rules and what enforces them
