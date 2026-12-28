@@ -32,10 +32,17 @@ describe('parseClientMsg', () => {
         '{"t":"rtc","kind":"answer","data":"v=0"}',
         '{"t":"ping","c":1,"rtt":2}',
       ];
+    // One assertion for all of them: 20,000 cost seconds and hit the time limit on a busy CI machine.
+    const threw: string[] = [];
     for (let i = 0; i < 20_000; i++) {
       const s = [...seeds[(R() * seeds.length) | 0]];
       for (let k = 0; k < 1 + R() * 4; k++) s[(R() * s.length) | 0] = String.fromCharCode(32 + R() * 95);
-      expect(() => parseClientMsg(s.join(''))).not.toThrow();
+      try {
+        parseClientMsg(s.join(''));
+      } catch {
+        threw.push(s.join(''));
+      }
     }
+    expect(threw).toEqual([]);
   });
 });
