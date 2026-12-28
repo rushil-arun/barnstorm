@@ -1,4 +1,4 @@
-# Barnstorm
+# Toofan
 
 A first-person arena shooter that runs in a browser tab. One small farm, 1v1, 2v2 or 3v3, and nearly everything in it can be picked up, thrown, hidden behind, kicked over or blown apart.
 

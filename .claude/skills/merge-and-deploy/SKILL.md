@@ -7,15 +7,15 @@ Rushil's standing request: finished PRs merge themselves, and the live game foll
 
 ## Merge
 Merge your own PR as soon as all of this is true. Never merge a PR from a fork or from someone else.
-- The work is complete and proven: `verify-barnstorm` for anything a player can notice.
+- The work is complete and proven: `verify-toofan` for anything a player can notice.
 - It is not a draft, no review comment is unanswered, and no question to Rushil is open. If he asked to look first, wait for him.
 - It contains the latest `main`. If not, merge `origin/main` into the branch, push, and wait for new checks: two PRs can each pass and still break together.
 - Every check run on the head commit has completed with `success`. No runs at all means "not yet", not "passed".
 
 GitHub's own auto-merge is off for this repo, so merge through the API. `sha` makes GitHub refuse if anything was pushed after the checks you read:
 ```
-gh api repos/rushil-arun/barnstorm/commits/$SHA/check-runs --jq '.check_runs[] | [.name, .status, .conclusion] | @tsv'
-gh api -X PUT repos/rushil-arun/barnstorm/pulls/$N/merge -f merge_method=merge -f sha=$SHA
+gh api repos/{owner}/{repo}/commits/$SHA/check-runs --jq '.check_runs[] | [.name, .status, .conclusion] | @tsv'
+gh api -X PUT repos/{owner}/{repo}/pulls/$N/merge -f merge_method=merge -f sha=$SHA
 ```
 Red check: fix the cause. Conflict: merge `main` and resolve it. Do not wait in a loop; let the PR's events wake you.
 
@@ -27,7 +27,7 @@ Red check: fix the cause. Conflict: merge `main` and resolve it. Do not wait in 
 In a project, the coordinator sees every thread, so it makes this call. A thread reports "PR N merged" and stops there; the coordinator asks the deploy thread once.
 
 ## Deploy
-Only Rushil's MacBook can deploy: `deploy/state.json`, the SSH key and the licensed soldier model are not in git. From a cloud session, hand over instead of trying. In `~/Documents/barnstorm`:
+Only Rushil's MacBook can deploy: `deploy/state.json`, the SSH key and the licensed soldier model are not in git. From a cloud session, hand over instead of trying. In that computer's checkout:
 1. `git status --short`. If there is uncommitted work, or the branch is not `main`, someone is using the folder: do not stash, reset or switch. Say what is in the way.
 2. `git pull --ff-only origin main`, then `npm ci`. `deploy.sh` ships the local `HEAD`, so `git rev-parse HEAD origin/main` must print the same commit twice.
 3. `curl -s https://<host>/healthz` shows `players`. If someone is playing, try again after their match, for up to half an hour, then deploy anyway.

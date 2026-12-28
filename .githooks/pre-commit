@@ -2,7 +2,7 @@
 # Checks an export of exactly what is being committed, so another agent's half-finished files can neither break nor hide a commit.
 set -euo pipefail
 root=$(git rev-parse --show-toplevel)
-tmp=$(mktemp -d "${TMPDIR:-/tmp}/barnstorm-check.XXXXXX")
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/toofan-check.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 cd "$root"
 git ls-files -z | git checkout-index -z --stdin --prefix="$tmp/"

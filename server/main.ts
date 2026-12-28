@@ -238,7 +238,7 @@ function loop() {
   else setTimeout(loop, wait > 2 ? Math.floor(wait - 1) : 1);
 }
 http.listen(PORT, HOST, () => {
-  console.log(`barnstorm server on http://${HOST}:${PORT}`);
+  console.log(`toofan server on http://${HOST}:${PORT}`);
   loop();
 });
 function shutdown() {

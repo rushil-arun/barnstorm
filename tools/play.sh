@@ -3,7 +3,7 @@
 # Usage: tools/play.sh [dir] [port]
 set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
-dir="${1:-${TMPDIR:-/tmp}/barnstorm-play}"
+dir="${1:-${TMPDIR:-/tmp}/toofan-play}"
 port="${2:-8090}"
 mkdir -p "$dir/dist"
 cd "$repo"
