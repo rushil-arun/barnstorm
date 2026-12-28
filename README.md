@@ -24,6 +24,15 @@ One file is missing on purpose: the player character comes from Mixamo and may n
 
 `CLAUDE.md` has the map of the code and the rules the repository enforces.
 
+## Contributing
+
+Contributions are welcome! To contribute, please open an issue, and it will be resolved the following morning. Issues are handled in the following ways:
+
+- Spam/ill-written issues will be discarded. Please do not contribute these.
+- Small bug-fix / easy issues will be automatically implemented in the game.
+- Complex issues that require clarification or more detail may receive a response, and you can continue the conversation.
+- You can also create meta-issues. These are issues that will be periodically addressed. One example meta-issue is to add new maps; we will add a new map every day but keep the issue open. You do not need to label your issue as a meta-issue, but it does make handling it easier. 
+
 ## Credits
 - Textures, models and sky: [Poly Haven](https://polyhaven.com), CC0
 - Character: Adobe Mixamo
