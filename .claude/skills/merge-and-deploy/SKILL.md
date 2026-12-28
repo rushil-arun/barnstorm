@@ -24,7 +24,7 @@ The server looks for a new build every few minutes; nobody has to deploy.
 1. After a merge, CI repeats `check` and `playtest` on `main`, then its `release` job publishes `build-<number of commits>`.
 2. `deploy/update.sh` on the server downloads it, waits until nobody is playing (at most half an hour), and restarts the game. If the new build is unhealthy it goes back to the old one and skips that build.
 
-Confirm that the `release` job succeeded, and that the site is healthy afterwards:
+Confirm that the `release` job succeeded, and a few minutes later that the site is healthy and its `build` is that number:
 ```
 gh api repos/{owner}/{repo}/releases/latest --jq '[.tag_name, .target_commitish] | @tsv'
 curl -s https://toofangame.duckdns.org/healthz
