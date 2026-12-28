@@ -28,3 +28,29 @@ jobs:
           name: pictures
           path: ${{ runner.temp }}/playtest/*.png # pictures only: the build next to them holds the licensed character
           retention-days: 14
+  # The game server installs the newest release by itself (deploy/update.sh), so this is what puts main live.
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [check, playtest]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency: release
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 } # the build number counts commits
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          build=$(git rev-list --count HEAD)
+          test ! -e dist/client/assets/model/soldier.glb # licensed: never in a public download
+          tar -czf toofan.tgz dist package.json package-lock.json
+          printf '{"build":%s,"commit":"%s","sha256":"%s"}\n' "$build" "$GITHUB_SHA" "$(sha256sum toofan.tgz | cut -d' ' -f1)" > build.json
+          gh release view "build-$build" >/dev/null 2>&1 && exit 0
+          gh release create "build-$build" toofan.tgz build.json --target "$GITHUB_SHA" --latest --title "Build $build" --notes "Checked and playtested build of $GITHUB_SHA."
