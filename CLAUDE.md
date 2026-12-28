@@ -1,4 +1,4 @@
-# Barnstorm: destructible farm arena FPS (browser)
+# Toofan: destructible farm arena FPS (browser)
 Goals, in order: realism, low latency, playable matches. 1v1/2v2/3v3, one map, first person. Hold ~60 fps on an M-series Mac in Chrome.
 
 ## Map of the code

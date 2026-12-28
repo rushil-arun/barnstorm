@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Creates ONE dedicated game server. Everything it makes is tagged/named "barnstorm"; nothing else in the account is touched.
+# Creates ONE dedicated game server. Everything it makes is tagged/named "toofan"; nothing else in the account is touched.
 set -euo pipefail
 cd "$(dirname "$0")"
-REGION=${REGION:-us-west-2} TYPE=${TYPE:-t4g.small} NAME=barnstorm KEY="$HOME/.ssh/barnstorm_ed25519" STATE=state.json
+REGION=${REGION:-us-west-2} TYPE=${TYPE:-t4g.small} NAME=toofan KEY="$HOME/.ssh/toofan_ed25519" STATE=state.json
 [ -f "$STATE" ] && { echo "Already provisioned (deploy/$STATE exists)"; exit 0; }
 aws() { command aws --region "$REGION" --output text "$@"; }
 [ "$(aws ec2 describe-instances --filters Name=tag:Name,Values=$NAME Name=instance-state-name,Values=pending,running,stopping,stopped --query 'length(Reservations[])')" = 0 ] || { echo "A $NAME instance already exists in $REGION"; exit 1; }
@@ -13,7 +13,7 @@ VPC=$(aws ec2 describe-vpcs --filters Name=is-default,Values=true --query 'Vpcs[
 [ "$VPC" != None ] || { echo "No default VPC in $REGION"; exit 1; }
 SG=$(aws ec2 describe-security-groups --filters Name=group-name,Values=$NAME Name=vpc-id,Values="$VPC" --query 'SecurityGroups[0].GroupId')
 if [ "$SG" = None ]; then
-  SG=$(aws ec2 create-security-group --group-name $NAME --description "Barnstorm game server" --vpc-id "$VPC" --query GroupId)
+  SG=$(aws ec2 create-security-group --group-name $NAME --description "Toofan game server" --vpc-id "$VPC" --query GroupId)
   aws ec2 authorize-security-group-ingress --group-id "$SG" --ip-permissions \
     "IpProtocol=tcp,FromPort=22,ToPort=22,IpRanges=[{CidrIp=$MYIP/32,Description=ssh}]" \
     'IpProtocol=tcp,FromPort=80,ToPort=80,IpRanges=[{CidrIp=0.0.0.0/0}]' 'IpProtocol=tcp,FromPort=443,ToPort=443,IpRanges=[{CidrIp=0.0.0.0/0}]' \

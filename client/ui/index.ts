@@ -8,7 +8,7 @@ import { SLOTS, WEAPONS } from '../../shared/combat.ts';
 import { button, el, icon, Live, svg } from './dom.ts';
 
 const timers = new Timers();
-const KEY = 'barnstorm.settings';
+const KEY = 'toofan.settings';
 const DEFAULTS: Settings = {
   name: '',
   sens: 1,
@@ -160,7 +160,7 @@ export const createUI: CreateUI = (h: UIHandlers): UI => {
   screen(
     'loading',
     'loading',
-    el('h1', 'logo', 'Barnstorm'),
+    el('h1', 'logo', 'Toofan'),
     el('div', 'load', el('div', 'bar', bar), el('div', 'loadrow', loadLabel, loadPct)),
   );
 
@@ -210,7 +210,7 @@ export const createUI: CreateUI = (h: UIHandlers): UI => {
     el(
       'div',
       'menucol',
-      el('h1', 'logo', 'Barnstorm'),
+      el('h1', 'logo', 'Toofan'),
       el('p', 'tag', 'One farm. Two teams. Pick up whatever’s closest.'),
       field('Name', name1),
       el('div', 'field', el('span', '', 'Match size'), modes),
@@ -244,7 +244,7 @@ export const createUI: CreateUI = (h: UIHandlers): UI => {
     el(
       'div',
       'menucol',
-      el('h1', 'logo', 'Barnstorm'),
+      el('h1', 'logo', 'Toofan'),
       el('p', 'tag', 'You’ve been invited to room'),
       invCode,
       field('Name', name2),

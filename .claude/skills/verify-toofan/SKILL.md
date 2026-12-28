@@ -1,8 +1,8 @@
 ---
-name: verify-barnstorm
+name: verify-toofan
 description: Prove a change works in the running game. Use after changing gameplay, graphics, UI or networking, before calling it done, and before a deploy.
 ---
-# Verify Barnstorm in a real browser
+# Verify Toofan in a real browser
 Structure adapted from Lauren Tan's pstack `create-verification-skill` (MIT). `npm run check` proves the code is consistent; only this proves that the game works.
 
 ## Launch
