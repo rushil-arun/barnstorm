@@ -21,6 +21,10 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm }
       - run: npm ci
+      - uses: actions/cache@v4 # the character, so that a run does not depend on downloading it
+        with:
+          path: assets-src/model/Soldier.glb
+          key: soldier-r180
       - run: npm run playtest -- --out "$RUNNER_TEMP/playtest"
       - uses: actions/upload-artifact@v4
         if: always()
