@@ -19,9 +19,11 @@ cd "$tree"
 npm run --silent check
 cp "$repo/$soldier" "$soldier"
 npm run --silent build
+git -C "$repo" rev-list --count HEAD > BUILD # the server's updater only moves forward from here
 for i in $(seq 30); do $S ubuntu@"$IP" true 2>/dev/null && break; [ "$i" = 30 ] && { echo "SSH unreachable (did your home IP change?)"; exit 1; }; sleep 5; done
-$S ubuntu@"$IP" 'cloud-init status --wait >/dev/null || true; sudo mkdir -p /opt/toofan && sudo chown ubuntu /opt/toofan; command -v rsync >/dev/null || (sudo apt-get update -q && sudo apt-get install -yq rsync)'
-rsync -az --delete --exclude node_modules -e "$S" dist package.json package-lock.json ubuntu@"$IP":/opt/toofan/
+$S ubuntu@"$IP" 'cloud-init status --wait >/dev/null || true; sudo mkdir -p /opt/toofan && sudo chown ubuntu /opt/toofan; command -v rsync >/dev/null || (sudo apt-get update -q && sudo apt-get install -yq rsync); sudo systemctl stop toofan-update.timer toofan-update.service 2>/dev/null || true'
+rsync -az --delete --exclude node_modules -e "$S" dist package.json package-lock.json BUILD ubuntu@"$IP":/opt/toofan/
+rsync -az -e "$S" deploy/update.sh ubuntu@"$IP":/tmp/toofan-update.sh
 $S ubuntu@"$IP" "SITES='$SITES' IP=$IP bash -s" <<'R'
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
@@ -53,6 +55,28 @@ PrivateTmp=true
 [Install]
 WantedBy=multi-user.target
 U
+# From here on the server fetches new builds of main by itself.
+sudo install -m 755 /tmp/toofan-update.sh /usr/local/bin/toofan-update
+sudo tee /etc/systemd/system/toofan-update.service >/dev/null <<U
+[Unit]
+Description=Install the newest checked Toofan build
+After=network-online.target toofan.service
+[Service]
+Type=oneshot
+User=ubuntu
+ExecStart=/usr/local/bin/toofan-update
+TimeoutStartSec=45min
+Nice=10
+U
+sudo tee /etc/systemd/system/toofan-update.timer >/dev/null <<U
+[Unit]
+Description=Look for a new Toofan build
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=3min
+[Install]
+WantedBy=timers.target
+U
 # One file per site: this server also hosts another app, which a game deploy must not remove.
 # stream_close_delay: reloading Caddy for that app must not cut off running matches.
 sudo mkdir -p /etc/caddy/sites
@@ -60,5 +84,6 @@ printf '%s {\n\treverse_proxy 127.0.0.1:8080 {\n\t\tstream_close_delay 10m\n\t}\
 echo 'import sites/*.caddy' | sudo tee /etc/caddy/Caddyfile >/dev/null
 sudo systemctl daemon-reload && sudo systemctl enable -q toofan caddy && sudo systemctl restart toofan && sudo systemctl reload-or-restart caddy
 sleep 2; curl -fsS http://127.0.0.1:8080/healthz
+sudo systemctl enable -q toofan-update.timer && sudo systemctl restart toofan-update.timer
 R
 echo; echo "Live at https://$HOST"
