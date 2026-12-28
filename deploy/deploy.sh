@@ -7,7 +7,7 @@ IP=$(j ip) HOST=$(j host) KEY=$HOME/.ssh/toofan_ed25519
 SITES="$HOST$(j 'aliases?.map(a => ", " + a).join("") ?? ""')" # older links that must keep working
 S="ssh -i $KEY -o StrictHostKeyChecking=accept-new -o ConnectTimeout=8"
 repo=$PWD
-[ -f "$KEY" ] || { echo "Missing $KEY: run deploy/rename-once.sh first"; exit 1; }
+[ -f "$KEY" ] || { echo "Missing $KEY: deploy from the computer that set up the server"; exit 1; }
 soldier=public/assets/model/soldier.glb # licensed, so not in git; the game needs it at runtime
 [ -f "$soldier" ] || { echo "Missing $soldier: run npm run assets"; exit 1; }
 tree=$(mktemp -d)
