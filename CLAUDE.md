@@ -1,6 +1,8 @@
 # Toofan: destructible farm arena FPS (browser)
 Goals, in order: realism, low latency, playable matches. 1v1/2v2/3v3, one map, first person. Hold ~60 fps on an M-series Mac in Chrome.
 
+**What the game is for:** players split their time fairly evenly between shooting and doing things with realistic objects in the world: driving a car, riding a zip line, scavenging for food to heal, digging with a shovel. A bigger map makes room for this. Judge every gameplay change by it.
+
 ## Map of the code
 - `shared/` runs on both sides and is the contract: map data (`Piece` boxes), `World` collision, `stepPlayer`, `heldPose`, `protocol.ts`, `parse.ts`.
 - `server/` is the authoritative 60 Hz sim; Rapier drives loose props only. `client/` predicts the local player with the same `stepPlayer`.
