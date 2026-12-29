@@ -75,6 +75,7 @@ export interface ViewState {
   lookDX: number;
   lookDY: number;
   velY: number;
+  using: number; // eating: 0 = not, up to 1 = finished
 }
 export interface Actors {
   syncProps(list: PropState[]): void; // full replace
@@ -114,6 +115,8 @@ export type Sound =
   | 'slide'
   | 'zip'
   | 'pickup'
+  | 'eat'
+  | 'drink'
   | 'throw'
   | 'kick'
   | 'hit'
@@ -187,6 +190,8 @@ export interface HudState {
   prompt: string | null /* e.g. 'E  Pick up ladder' */;
   held: PropKind | null;
   heldHp: number;
+  using: number; // 0 = not using the held thing up, 1 = done
+  useful: boolean; // using it would help
   yaw: number;
   scoped: boolean;
   spectating: string | null;

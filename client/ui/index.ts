@@ -5,6 +5,7 @@ import type { CreateUI, Quality, Settings, UI, UIHandlers } from '../api.ts';
 import { BOT_LEVELS, type BotLevel, type Mode, type Phase, type RosterEntry } from '../../shared/protocol.ts';
 import { MAX_HP, ROUNDS_TO_WIN } from '../../shared/constants.ts';
 import { SLOTS, WEAPONS } from '../../shared/combat.ts';
+import { type PropKind, propDef } from '../../shared/props.ts';
 import { button, el, icon, Live, svg } from './dom.ts';
 
 const timers = new Timers();
@@ -49,6 +50,10 @@ const PROP_NAMES: Record<string, string> = {
   cardboard: 'Cardboard box',
   chair: 'Chair',
   plank: 'Plank',
+  apple: 'Apple',
+  milk: 'Milk',
+  pie: 'Apple pie',
+  ammo: 'Ammo tin',
   bomb: 'Bomb',
   grenade: 'Grenade',
 };
@@ -61,7 +66,7 @@ const CONTROLS: [string, string][] = [
   ['Left click', 'Fire, or throw what you carry'],
   ['Right click', 'Aim while held'],
   ['Caps Lock', 'Aim and stop aiming, without a mouse'],
-  ['R', 'Reload'],
+  ['R', 'Reload, eat food or open an ammo tin'],
   ['E', 'Pick up, put down, or grab a zip line'],
   ['F', 'Place upright: ladders, bomb'],
   ['V', 'Kick'],
@@ -69,6 +74,17 @@ const CONTROLS: [string, string][] = [
   ['Tab', 'Scoreboard'],
   ['Esc', 'Pause'],
 ];
+/** What the keys do with the thing in your hands. */
+function heldHelp(kind: PropKind, using: boolean, useful: boolean): string {
+  const use = propDef(kind).use,
+    food = kind !== 'ammo';
+  if (using) return food ? (kind === 'milk' ? 'Drinking' : 'Eating') : 'Taking ammo';
+  const rest = 'Click to throw   E to put down';
+  if (kind === 'bomb') return 'Click to arm and throw   F to plant   E to put down';
+  if (!use) return `Click to throw   F to ${kind === 'ladder' ? 'stand it up' : 'place'}   E to put down`;
+  if (!useful) return `${food ? 'You are not hurt' : 'Your ammo is full'}   ${rest}`;
+  return `R to ${food ? (kind === 'milk' ? 'drink' : 'eat') : 'take ammo'}   ${rest}`;
+}
 const num = (x: unknown, a: number, b: number, d: number) =>
   typeof x === 'number' && Number.isFinite(x) ? Math.min(b, Math.max(a, x)) : d;
 function loadSettings(): Settings {
@@ -815,15 +831,13 @@ export const createUI: CreateUI = (h: UIHandlers): UI => {
       }
       if (live.is('held', s.held)) {
         heldBox.classList.toggle('on', !!s.held);
-        if (s.held) {
-          heldName.textContent = PROP_NAMES[s.held] ?? s.held;
-          heldKeys.textContent =
-            s.held === 'bomb'
-              ? 'Click to arm and throw   F to plant   E to put down'
-              : `Click to throw   F to ${s.held === 'ladder' ? 'stand it up' : 'place'}   E to put down`;
-        }
+        if (s.held) heldName.textContent = PROP_NAMES[s.held] ?? s.held;
       }
-      if (s.held) live.css(heldBar, 'transform', 'hhp', `scaleX(${Math.max(0, Math.min(1, s.heldHp)).toFixed(2)})`);
+      if (s.held) {
+        live.text(heldKeys, 'heldKeys', heldHelp(s.held, s.using > 0, s.useful));
+        const bar = s.using > 0 ? s.using : s.heldHp;
+        live.css(heldBar, 'transform', 'hhp', `scaleX(${Math.max(0, Math.min(1, bar)).toFixed(2)})`);
+      }
       if (live.is('spec', s.spectating)) {
         spect.classList.toggle('on', s.spectating !== null);
         spect.replaceChildren(

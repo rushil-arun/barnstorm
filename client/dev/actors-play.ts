@@ -161,6 +161,7 @@ export async function play(r: THREE.WebGLRenderer, A: Assets, q: URLSearchParams
         lookDX: num('dx', 0),
         lookDY: 0,
         velY: 0,
+        using: num('using', 0),
       };
       if (held) {
         const p = heldPose(held, { p: [0, 0, 0], h: 1.8 }, camera.rotation.y, camera.rotation.x);

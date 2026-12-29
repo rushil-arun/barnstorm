@@ -92,25 +92,32 @@ export const SCENARIOS: Scenario[] = [
       await t.key('KeyW', 700);
       const to = await at();
       t.check('W walks', far(from, to) > 2, far(from, to));
-      const me = () =>
-        t.run(async () => {
-          await window.__bs.drive.wait(350);
-          const g = window.__bs.game!;
-          return { height: g.move.h, aim: g.arms.ads };
-        }, null);
+      // Waits for the state rather than a fixed time, because a slow machine runs behind. Unit tests cover the speed.
+      const reaches = (height: number, aim: number) =>
+        t.run(
+          async want => {
+            const { drive, game } = window.__bs;
+            const now = () => ({ height: game!.move.h, aim: game!.arms.ads });
+            const same = () => Math.abs(now().height - want.height) < 0.01 && now().aim === want.aim;
+            for (let i = 0; i < 60 && !same(); i++) await drive.wait(50);
+            await drive.wait(200);
+            return { ...now(), ok: same() };
+          },
+          { height, aim },
+        );
       await t.key('KeyQ', 60);
-      const low = await me();
-      t.check('Q crouches without being held', low.height < 1.5, low);
+      const low = await reaches(1.15, 0);
+      t.check('Q crouches without being held', low.ok, low);
       await t.key('KeyQ', 60);
-      const tall = await me();
-      t.check('Q again stands up', tall.height > 1.6, tall);
+      const tall = await reaches(1.8, 0);
+      t.check('Q again stands up', tall.ok, tall);
       await t.key('CapsLock', 60);
-      const aiming = await me();
-      t.check('Caps Lock opens the scope at once', aiming.aim === 1, aiming);
+      const aiming = await reaches(1.8, 1);
+      t.check('Caps Lock opens the scope and keeps it open', aiming.ok, aiming);
       await t.shot('scope');
       await t.key('CapsLock', 60);
-      const hip = await me();
-      t.check('Caps Lock again closes it', hip.aim === 0, hip);
+      const hip = await reaches(1.8, 0);
+      t.check('Caps Lock again closes it', hip.ok, hip);
       await t.key('Digit2', 60);
       await t.run(() => window.__bs.drive.wait(700), null);
       const slot = await t.run(() => window.__bs.game!.arms.slot, null);
@@ -207,6 +214,45 @@ export const SCENARIOS: Scenario[] = [
       t.check('E sets the bale down on the ground in front', near.p[1] < 0.31 && near.reach < 1.7, near);
       t.check('and it stays there', !!end && far(end, near.p) < 0.03, end);
       await t.shot('set-down-hay');
+    },
+  },
+  {
+    name: 'eat and restock',
+    mode: 'sandbox',
+    corrections: 9,
+    async play(t) {
+      const tin = await t.run(() => window.__bs.drive.nearest('ammo', [-12.7, -8]), null);
+      t.check('ammo tins lie around', tin >= 0, tin);
+      // A grenade of our own, thrown a few steps away, is the quickest way to need food.
+      await approach(t, 'apple', [-24, -10], [-24, -8.2]);
+      await t.shot('apples-on-a-crate');
+      const hurt = await t.run(async () => {
+        const { drive, game } = window.__bs;
+        if (!game) throw new Error('no match');
+        await drive.go([[-24, -3]]);
+        window.__bs.ctl.slot = 4;
+        await drive.wait(500);
+        window.__bs.ctl.pitch = -1.1;
+        window.__bs.ctl.yaw = Math.PI;
+        await drive.press(drive.B.FIRE);
+        await drive.wait(3200);
+        return game.hp;
+      }, null);
+      t.check('a grenade nearby hurts but does not kill', hurt > 0 && hurt < 90, hurt);
+      await approach(t, 'apple', [-24, -10], [-24, -8.2]);
+      const kind = await pickUp(t);
+      t.check('picks up an apple', kind === 'apple', kind);
+      await t.shot('apple-in-hand');
+      await t.key('KeyR', 60);
+      await t.run(() => window.__bs.drive.wait(500), null);
+      await t.shot('eating');
+      const after = await t.run(async () => {
+        const { drive, game } = window.__bs;
+        for (let i = 0; i < 100 && game!.held; i++) await drive.wait(50);
+        await drive.wait(200);
+        return { hp: window.__bs.game!.hp, held: window.__bs.game!.held };
+      }, null);
+      t.check('R eats it and heals 20', after.held === null && after.hp === Math.min(100, hurt + 20), after);
     },
   },
   {
