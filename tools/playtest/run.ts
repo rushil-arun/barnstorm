@@ -4,6 +4,7 @@
  */
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import { createSocket } from 'node:dgram';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -48,11 +49,23 @@ const freePort = () =>
       s.close(() => (a && typeof a === 'object' ? ok(a.port) : fail(new Error('no port'))));
     });
   });
+/** For the game's UDP link. Below 32768, because Linux hands higher ports to any program that asks, the browser included. */
+async function freeUdpPort(): Promise<number> {
+  for (let port = 20_000 + (process.pid % 10_000), left = 50; left > 0; port++, left--) {
+    const free = await new Promise<boolean>(ok => {
+      const s = createSocket('udp4').on('error', () => ok(false));
+      s.bind(port, () => s.close(() => ok(true)));
+    });
+    if (free) return port;
+  }
+  throw new Error('no free UDP port');
+}
 async function serve(port: number): Promise<ChildProcess> {
   const file = path.join(out, 'server.log'),
     log = openSync(file, 'w');
   const p = spawn(path.join(repo, 'tools/play.sh'), [path.join(out, 'build'), String(port)], {
     stdio: ['ignore', log, log],
+    env: { ...process.env, RTC_PORT: String(await freeUdpPort()) },
   });
   for (let i = 0; i < 240; i++) {
     if (p.exitCode !== null) break;
@@ -158,5 +171,8 @@ try {
 }
 const bad = results.filter(r => r.failed.length);
 console.log(`\n${results.length - bad.length} of ${results.length} scenarios passed. Pictures: ${out}`);
-if (bad.length) console.log(`Failed: ${bad.map(r => r.name).join(', ')}`);
+if (bad.length) {
+  console.log(`Failed: ${bad.map(r => r.name).join(', ')}`);
+  console.log(`The game server said:\n${readFileSync(path.join(out, 'server.log'), 'utf8').slice(-3000)}`);
+}
 process.exitCode = bad.length ? 1 : 0;

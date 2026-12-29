@@ -11,4 +11,4 @@ NODE_ENV=development npx vite build --mode development --outDir "$dir/dist/clien
 npx esbuild ./server/main.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile="$dir/dist/server/main.js"
 ln -sfn "$repo/node_modules" "$dir/node_modules"
 cd "$dir"
-PORT="$port" RTC_PORT="$((port + 1000))" exec node dist/server/main.js
+PORT="$port" RTC_PORT="${RTC_PORT:-$((port + 1000))}" exec node dist/server/main.js
