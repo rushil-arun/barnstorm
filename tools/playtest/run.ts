@@ -204,6 +204,19 @@ try {
   // walking and key presses fail for no fault of the game. Seen on GitHub's machines.
   const problems: string[] = [],
     page = await open(browser, `http://127.0.0.1:${port}/`, problems);
+  // TEMPORARY, not for main: repeats the join to catch the UDP failure that only GitHub's machines show.
+  for (let i = 0; i < 8; i++) {
+    const again = await open(browser, `http://127.0.0.1:${port}/`, []);
+    const link = await again.evaluate(async () => {
+      const { drive } = window.__bs;
+      await drive.sandbox();
+      const { net } = window.__bs;
+      for (let k = 0; k < 100 && net?.transport !== 'UDP'; k++) await drive.wait(100);
+      return { via: net?.transport, now: Math.round(performance.now()), steps: window.__link };
+    });
+    console.log(`TRACE ${i} ${link.via} ${link.now}\n${link.steps.map(x => `   ${x}`).join('\n')}`);
+    await again.close();
+  }
   for (const s of chosen) {
     const r = await playOne(page, s, problems);
     results.push(r);
