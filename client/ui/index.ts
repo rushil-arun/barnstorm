@@ -56,14 +56,14 @@ const CONTROLS: [string, string][] = [
   ['W A S D', 'Move'],
   ['Space', 'Jump'],
   ['Shift', 'Sprint'],
-  ['C', 'Crouch, or slide while sprinting'],
+  ['Q', 'Crouch and stand up again, or slide while sprinting'],
+  ['C', 'Crouch while held'],
   ['Left click', 'Fire, or throw what you carry'],
-  ['Right click', 'Aim'],
-  ['Hold Q', 'Aim gradually, without a mouse'],
+  ['Right click', 'Aim while held'],
+  ['Caps Lock', 'Aim and stop aiming, without a mouse'],
   ['R', 'Reload'],
-  ['E', 'Pick up, or grab a zip line'],
+  ['E', 'Pick up, put down, or grab a zip line'],
   ['F', 'Place upright: ladders, bomb'],
-  ['Q', 'Put down'],
   ['V', 'Kick'],
   ['1 – 5 / wheel', 'Switch weapon'],
   ['Tab', 'Scoreboard'],
@@ -463,7 +463,7 @@ export const createUI: CreateUI = (h: UIHandlers): UI => {
       'panel',
       el('h2', 'title', 'Controls'),
       el('dl', 'keys', ...CONTROLS.flatMap(([k, d]) => [el('dt', '', k), el('dd', '', d)])),
-      el('p', 'dim', 'Ctrl also crouches, but Ctrl+W closes the browser tab. C is safer.'),
+      el('p', 'dim', 'Ctrl also crouches, but Ctrl+W closes the browser tab. Q is safer.'),
       done(),
     ),
   );
@@ -797,8 +797,8 @@ export const createUI: CreateUI = (h: UIHandlers): UI => {
           heldName.textContent = PROP_NAMES[s.held] ?? s.held;
           heldKeys.textContent =
             s.held === 'bomb'
-              ? 'Click to arm and throw   F to plant   Q to put down'
-              : `Click to throw   F to ${s.held === 'ladder' ? 'stand it up' : 'place'}   Q to put down`;
+              ? 'Click to arm and throw   F to plant   E to put down'
+              : `Click to throw   F to ${s.held === 'ladder' ? 'stand it up' : 'place'}   E to put down`;
         }
       }
       if (s.held) live.css(heldBar, 'transform', 'hhp', `scaleX(${Math.max(0, Math.min(1, s.heldHp)).toFixed(2)})`);

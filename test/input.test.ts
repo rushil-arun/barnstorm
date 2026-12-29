@@ -1,33 +1,37 @@
-/** Which keys do what, and telling a mouse from a trackpad. */
+/** Which keys stay on until they are pressed again. */
 import { describe, expect, it } from 'vitest';
-import { keyButtons, pointerFromButtons, pointerFromWheel } from '../client/input.ts';
+import { isPress, Sticky } from '../client/input.ts';
 import { B } from '../shared/movement.ts';
 
-describe('keys', () => {
-  it('jumps with Space, mouse or not', () => {
-    for (const mouse of [true, false]) expect(keyButtons('Space', mouse)).toBe(B.JUMP);
+const after = (...codes: string[]) => {
+  const s = new Sticky();
+  for (const c of codes) s.press(c);
+  return s.buttons;
+};
+describe('sticky keys', () => {
+  it('Q crouches until it is pressed again', () => {
+    expect(after('KeyQ')).toBe(B.CROUCH);
+    expect(after('KeyQ', 'KeyW', 'ShiftLeft')).toBe(B.CROUCH);
+    expect(after('KeyQ', 'KeyQ')).toBe(0);
   });
-  it('scopes with Q only when there is no mouse, and always puts down', () => {
-    expect(keyButtons('KeyQ', false)).toBe(B.DROP | B.SCOPE);
-    expect(keyButtons('KeyQ', true)).toBe(B.DROP);
+  it('Caps Lock aims until it is pressed again', () => {
+    expect(after('CapsLock')).toBe(B.ADS);
+    expect(after('CapsLock', 'KeyQ')).toBe(B.ADS | B.CROUCH);
+    expect(after('CapsLock', 'CapsLock')).toBe(0);
+  });
+  it('sprinting or another weapon stops aiming', () => {
+    for (const k of ['ShiftLeft', 'ShiftRight', 'Digit2']) expect(after('CapsLock', k)).toBe(0);
   });
 });
-
-describe('mouse or trackpad', () => {
-  it.each([
-    ['Mac wheel, slow notch', 4.000244140625, -120, 'mouse'],
-    ['Mac wheel, fast spin', 312.4, -360, 'mouse'],
-    ['Windows wheel', 100, -120, 'mouse'],
-    ['trackpad swipe', 7, -21, 'trackpad'],
-    ['trackpad swipe that lands on a notch', 40, -120, null],
-    ['sideways swipe', 0, 0, null],
-  ])('%s', (_, deltaY, wheelDeltaY, want) => {
-    expect(pointerFromWheel({ deltaY, wheelDeltaY })).toBe(want);
+describe('one press counts once', () => {
+  const count = (code: string, types: string[], mac: boolean) =>
+    types.filter(type => isPress({ type, code, repeat: false }, mac)).length;
+  it('on a Mac, where the second press of Caps Lock arrives as keyup', () => {
+    expect(count('CapsLock', ['keydown', 'keyup'], true)).toBe(2);
+    expect(count('KeyQ', ['keydown', 'keyup'], true)).toBe(1);
   });
-  it('knows the buttons a trackpad cannot press', () => {
-    expect(pointerFromButtons({ button: 0, buttons: 1 })).toBeNull();
-    expect(pointerFromButtons({ button: 2, buttons: 2 })).toBeNull(); // a two-finger click
-    expect(pointerFromButtons({ button: 0, buttons: 3 })).toBe('mouse'); // firing while aiming
-    expect(pointerFromButtons({ button: 3, buttons: 8 })).toBe('mouse');
+  it('elsewhere, where each press sends both', () => {
+    expect(count('CapsLock', ['keydown', 'keyup'], false)).toBe(1);
+    expect(isPress({ type: 'keydown', code: 'KeyQ', repeat: true }, false)).toBe(false);
   });
 });

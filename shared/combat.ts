@@ -1,7 +1,7 @@
 /** Weapon rules shared by client prediction and the server. */
 import { type Quat, type V3, add, clamp, norm, qAxis, qMul, qRot, rng, viewDir, yawQuat } from './math.ts';
 import { DT } from './constants.ts';
-import { AIMING, B, type Input, type MoveState, eyePos } from './movement.ts';
+import { B, type Input, type MoveState, eyePos } from './movement.ts';
 import { type PropKind, propDef } from './props.ts';
 export type WeaponId = 'rifle' | 'shotgun' | 'pistol' | 'hatchet' | 'grenade';
 export interface WeaponDef {
@@ -150,9 +150,8 @@ export interface Shot {
   o: V3;
   dirs: V3[];
 }
-/** Seconds from hip to full aim. Lowering always takes ADS_TIME. */
-const ADS_TIME = 0.16,
-  SCOPE_TIME = 0.6;
+/** Seconds between hip and full aim. */
+const ADS_TIME = 0.16;
 /** Advances timers and returns a shot if the trigger fires on this input. `busy` = holding a prop / on ladder: cannot shoot. */
 export function stepArms(a: ArmState, inp: Input, m: MoveState, busy: boolean): Shot | null {
   const down = inp.buttons & ~a.prev;
@@ -168,9 +167,8 @@ export function stepArms(a: ArmState, inp: Input, m: MoveState, busy: boolean): 
   a.cool = Math.max(0, a.cool - DT);
   a.swap = Math.max(0, a.swap - DT);
   a.bloom = Math.max(0, a.bloom - DT * 2.2);
-  const raise = inp.buttons & AIMING && !busy && w.zoom > 1 && a.reload === 0,
-    aimTime = raise && !(inp.buttons & B.ADS) ? SCOPE_TIME : ADS_TIME;
-  a.ads = clamp(a.ads + (raise ? DT : -DT) / aimTime, 0, 1);
+  const raise = inp.buttons & B.ADS && !busy && w.zoom > 1 && a.reload === 0;
+  a.ads = clamp(a.ads + (raise ? DT : -DT) / ADS_TIME, 0, 1);
   if (a.reload > 0) {
     a.reload -= DT;
     if (a.reload <= 0) {

@@ -17,10 +17,7 @@ export const B = {
   PLACE: 2048,
   KICK: 4096,
   DROP: 8192,
-  SCOPE: 16384,
 } as const;
-/** Either way of aiming: ADS (right mouse button) snaps to the sights, SCOPE (a key, for trackpads) eases in. */
-export const AIMING = B.ADS | B.SCOPE;
 export interface Input {
   seq: number;
   buttons: number;
@@ -217,7 +214,7 @@ export function stepMove(s: MoveState, inp: Input, w: World, heavy = 0): StepFx 
   // ---- stance and slide
   s.slideCd = Math.max(0, s.slideCd - DT);
   const speed = Math.hypot(s.v[0], s.v[2]),
-    sprint = !!(b & B.SPRINT) && f > 0 && !(b & AIMING) && heavy < 0.6;
+    sprint = !!(b & B.SPRINT) && f > 0 && !(b & B.ADS) && heavy < 0.6;
   if (down & B.CROUCH && s.grounded && speed > 5.6 && s.slideCd === 0) {
     s.slide = 0.7;
     s.slideCd = 1.2;
@@ -234,7 +231,7 @@ export function stepMove(s: MoveState, inp: Input, w: World, heavy = 0): StepFx 
     const nh = Math.min(want, s.h + 6 * DT);
     if (!blocked(w, [s.p[0], s.p[1] + 0.03, s.p[2]], nh)) s.h = nh;
   }
-  const max = (s.h < 1.5 ? CROUCH : b & AIMING ? ADS : sprint ? SPRINT : WALK) * (1 - 0.4 * heavy);
+  const max = (s.h < 1.5 ? CROUCH : b & B.ADS ? ADS : sprint ? SPRINT : WALK) * (1 - 0.4 * heavy);
   if (s.grounded) {
     if (s.slide > 0) {
       const k = Math.max(0, 1 - 1.1 * DT);

@@ -263,6 +263,7 @@ export class Game {
   }
   // ------------------------------------------------------------ fixed step
   private tick() {
+    if (this.held) this.ctl.sticky.aim = false; // or the scope would pop up as soon as the hands are free
     const b = this.ctl.sample();
     const inp = quantInput({
       seq: this.seq++,
@@ -691,6 +692,7 @@ export class Game {
       }
     } else {
       this.acc = 0;
+      this.ctl.sticky.clear();
       this.ctl.sample();
     }
     this.interp();
