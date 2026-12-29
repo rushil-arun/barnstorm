@@ -92,6 +92,25 @@ export const SCENARIOS: Scenario[] = [
       await t.key('KeyW', 700);
       const to = await at();
       t.check('W walks', far(from, to) > 2, far(from, to));
+      const me = () =>
+        t.run(async () => {
+          await window.__bs.drive.wait(350);
+          const g = window.__bs.game!;
+          return { height: g.move.h, aim: g.arms.ads };
+        }, null);
+      await t.key('KeyQ', 60);
+      const low = await me();
+      t.check('Q crouches without being held', low.height < 1.5, low);
+      await t.key('KeyQ', 60);
+      const tall = await me();
+      t.check('Q again stands up', tall.height > 1.6, tall);
+      await t.key('CapsLock', 60);
+      const aiming = await me();
+      t.check('Caps Lock opens the scope at once', aiming.aim === 1, aiming);
+      await t.shot('scope');
+      await t.key('CapsLock', 60);
+      const hip = await me();
+      t.check('Caps Lock again closes it', hip.aim === 0, hip);
       await t.key('Digit2', 60);
       await t.run(() => window.__bs.drive.wait(700), null);
       const slot = await t.run(() => window.__bs.game!.arms.slot, null);

@@ -37,13 +37,12 @@ describe('movement', () => {
     m = run(w, newMove([BARN.x + 14, 0, BARN.z]), B.FWD, Math.PI / 2, 150);
     expect(m.p[0]).toBeLessThan(BARN.x + BARN.w / 2 - 1);
   });
-  it('aiming slows walking and stops sprinting, whichever button does it', () => {
+  it('aiming slows walking and stops sprinting', () => {
     const speed = (b: number) => {
       const m = run(new World(map), newMove(map.spawns[0][0].p), B.FWD | B.SPRINT | b, map.spawns[0][0].yaw, 60);
       return Math.hypot(m.v[0], m.v[2]);
     };
-    expect(speed(B.SCOPE)).toBeLessThan(speed(0) * 0.6);
-    expect(speed(B.SCOPE)).toBe(speed(B.ADS));
+    expect(speed(B.ADS)).toBeLessThan(speed(0) * 0.6);
   });
   it('walks up the barn ramp and house stairs', () => {
     const w = new World(map);
@@ -98,24 +97,17 @@ describe('combat and wire format', () => {
     for (let i = 0; i < 100; i++) stepArms(a, inp(0), m, false);
     expect(a.ammo[0]).toBe(12);
   });
-  it('the scope key eases in to full aim and lets go completely', () => {
+  it('reaches full aim within a fifth of a second, and lets go as fast', () => {
     const a = newArms(),
-      m = newMove([0, 0, 0]),
-      hold = (b: number, n: number) => {
-        for (let i = 0; i < n; i++) stepArms(a, inp(b), m, false);
-        return a.ads;
-      };
-    const early = hold(B.SCOPE, 12);
-    expect(early).toBeGreaterThan(0.1);
-    expect(early).toBeLessThan(0.5);
-    expect(hold(B.SCOPE, 12)).toBeGreaterThan(early);
-    expect(hold(B.SCOPE, 30)).toBe(1);
-    expect(hold(0, 12)).toBe(0);
-    expect(hold(B.ADS, 12)).toBe(1); // the mouse button stays quick
+      m = newMove([0, 0, 0]);
+    for (let i = 0; i < 12; i++) stepArms(a, inp(B.ADS), m, false);
+    expect(a.ads).toBe(1);
+    for (let i = 0; i < 12; i++) stepArms(a, inp(0), m, false);
+    expect(a.ads).toBe(0);
   });
   it('round-trips', () => {
     const i = [
-      quantInput({ seq: 9, buttons: B.SCOPE | B.KICK | B.FWD, yaw: 3, pitch: -0.4, slot: 2 }),
+      quantInput({ seq: 9, buttons: B.DROP | B.KICK | B.FWD, yaw: 3, pitch: -0.4, slot: 2 }),
       quantInput({ seq: 10, buttons: 1, yaw: -1, pitch: 1, slot: 0 }),
     ];
     expect(decodeInputs(encodeInputs(5, i)).inputs).toEqual(i);

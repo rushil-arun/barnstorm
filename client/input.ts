@@ -3,6 +3,7 @@ import { B } from '../shared/movement.ts';
 import { clamp } from '../shared/math.ts';
 import type { Settings } from './api.ts';
 import { Timers } from './timers.ts';
+const MAC = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform);
 const KEYS: Record<string, number> = {
   KeyW: B.FWD,
   ArrowUp: B.FWD,
@@ -21,25 +22,27 @@ const KEYS: Record<string, number> = {
   KeyE: B.USE,
   KeyF: B.PLACE,
   KeyV: B.KICK,
-  KeyQ: B.DROP,
 };
-type Pointer = 'mouse' | 'trackpad';
-/** Browsers don't say whether a mouse is plugged in, so these two tell from what only one of the devices can do. */
-export function pointerFromButtons(e: Pick<MouseEvent, 'button' | 'buttons'>): Pointer | null {
-  // A trackpad has no middle or side buttons, and cannot hold left and right together.
-  return e.button === 1 || e.button > 2 || (e.buttons & 3) === 3 ? 'mouse' : null;
+/** Whether this key event is a press. A Mac reports Caps Lock switching on as `keydown` and off as `keyup`, once per press. */
+export const isPress = (e: Pick<KeyboardEvent, 'type' | 'code' | 'repeat'>, mac: boolean) =>
+  e.code === 'CapsLock' && mac ? true : e.type === 'keydown' && !e.repeat;
+/** Keys that stay on until pressed again. Holding is no option for Caps Lock: a Mac never says when it is let go. */
+export class Sticky {
+  crouch = false;
+  aim = false;
+  press(code: string) {
+    if (code === 'KeyQ') this.crouch = !this.crouch;
+    else if (code === 'CapsLock') this.aim = !this.aim;
+    // Nobody wants the scope back after running, or on the next weapon.
+    else if (/^(Shift|Digit[1-5]$)/.test(code)) this.aim = false;
+  }
+  clear() {
+    this.crouch = this.aim = false;
+  }
+  get buttons() {
+    return (this.crouch ? B.CROUCH : 0) | (this.aim ? B.ADS : 0);
+  }
 }
-export function pointerFromWheel(e: { deltaY: number; wheelDeltaY?: number }): Pointer | null {
-  const raw = Math.abs(e.wheelDeltaY ?? 0);
-  if (!raw) return null;
-  // A wheel turns in whole notches of 120. Trackpads report any amount, always 3 per pixel in Chrome,
-  // so a trackpad swipe that happens to land on 120 is told apart by that ratio.
-  if (raw % 120) return 'trackpad';
-  return Math.abs(raw - 3 * Math.abs(e.deltaY)) > 1 ? 'mouse' : null;
-}
-/** What a key does. Without a mouse Q also scopes: carrying something rules out aiming, so it never does both. */
-export const keyButtons = (code: string, hasMouse: boolean) =>
-  (KEYS[code] ?? 0) | (code === 'KeyQ' && !hasMouse ? B.SCOPE : 0);
 export class Controls {
   yaw = 0;
   pitch = 0;
@@ -51,8 +54,7 @@ export class Controls {
   dy = 0;
   settings: Settings;
   onLock: (on: boolean) => void = () => {};
-  /** Latest evidence wins, so plugging a mouse in or out mid-match is noticed. */
-  private hasMouse = false;
+  readonly sticky = new Sticky();
   private held = new Set<string>();
   private mouse = 0;
   private tapped = 0;
@@ -69,20 +71,22 @@ export class Controls {
       if (e.code === 'Escape' && this.free) return this.release(); // with a real lock, the browser handles Esc
       if (e.code === 'Tab') this.tab = true;
       if (/^Digit[1-5]$/.test(e.code)) this.slot = +e.code[5] - 1;
+      if (isPress(e, MAC)) this.sticky.press(e.code);
       if (KEYS[e.code] || e.code === 'Tab') e.preventDefault();
       if (!e.repeat && KEYS[e.code]) {
         this.held.add(e.code);
-        this.tapped |= keyButtons(e.code, this.hasMouse);
+        this.tapped |= KEYS[e.code];
       }
     });
     addEventListener('keyup', e => {
       this.held.delete(e.code);
+      if (this.active && isPress(e, MAC)) this.sticky.press(e.code);
       if (e.code === 'Tab') this.tab = false;
     });
     addEventListener('mousedown', e => {
-      this.notice(pointerFromButtons(e));
       if (!this.active) return;
       const b = e.button === 0 ? B.FIRE : e.button === 2 ? B.ADS : 0;
+      if (b === B.ADS) this.sticky.aim = false;
       this.mouse |= b;
       this.tapped |= b;
     });
@@ -95,11 +99,11 @@ export class Controls {
     addEventListener(
       'wheel',
       e => {
-        this.notice(pointerFromWheel(e));
         if (!this.active) return;
         const t = performance.now();
         if (t - this.lastWheel < 90 || Math.abs(e.deltaY) < 3) return;
         this.lastWheel = t;
+        this.sticky.aim = false;
         this.slot = (this.slot + (e.deltaY > 0 ? 1 : 4)) % 5;
       },
       { passive: true },
@@ -118,9 +122,6 @@ export class Controls {
       if (!this.active || Math.abs(e.movementX) > 600 || Math.abs(e.movementY) > 600) return; // Chrome sometimes reports a bogus jump on lock
       this.look(e.movementX, e.movementY);
     });
-  }
-  private notice(p: Pointer | null) {
-    if (p) this.hasMouse = p === 'mouse';
   }
   look(mx: number, my: number) {
     const s = this.settings,
@@ -175,14 +176,15 @@ export class Controls {
   }
   clear() {
     this.held.clear();
+    this.sticky.clear();
     this.mouse = 0;
     this.tapped = 0;
     this.tab = false;
   }
   /** Buttons for one tick. A tap shorter than a tick still registers. */
   sample() {
-    let b = this.mouse | this.tapped;
-    for (const k of this.held) b |= keyButtons(k, this.hasMouse);
+    let b = this.mouse | this.tapped | this.sticky.buttons;
+    for (const k of this.held) b |= KEYS[k];
     this.tapped = 0;
     return b;
   }
