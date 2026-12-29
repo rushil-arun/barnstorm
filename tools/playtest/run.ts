@@ -19,6 +19,11 @@ const option = (name: string) => {
 };
 const only = option('--only')?.toLowerCase() ?? '',
   out = path.resolve(option('--out') ?? path.join(tmpdir(), 'toofan-playtest'));
+declare global {
+  interface Window {
+    __link: string[];
+  }
+}
 const SOLDIER = 'https://raw.githubusercontent.com/mrdoob/three.js/r180/examples/models/gltf/Soldier.glb';
 /** Software drawing. Only pictures are drawn, so the match itself still runs at full speed. */
 const FLAGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio'];
@@ -88,12 +93,51 @@ async function picture(page: Page, file: string) {
   await page.evaluate(() => window.__bs.drive.frame());
   await page.screenshot({ path: file, timeout: 120_000 });
 }
+/** Notes every step of setting up the UDP link, because a failed link leaves no other trace. */
+function traceLink() {
+  const notes: string[] = [];
+  const note = (...a: unknown[]) => void notes.push([Math.round(performance.now()), ...a].join(' '));
+  window.__link = notes;
+  const Socket = window.WebSocket,
+    Peer = window.RTCPeerConnection;
+  let sockets = 0,
+    peers = 0;
+  window.WebSocket = class extends Socket {
+    private n = ++sockets;
+    constructor(url: string | URL) {
+      super(url);
+      this.addEventListener('close', () => note('socket', this.n, 'closed'));
+      this.addEventListener('message', (e: MessageEvent<unknown>) => {
+        if (typeof e.data === 'string' && e.data.startsWith('{"t":"rtc"'))
+          note('socket', this.n, 'got', e.data.slice(11, 130));
+      });
+    }
+    override send(data: string | ArrayBufferView<ArrayBuffer>) {
+      if (typeof data === 'string' && /^{"t":"(rtc|join)"/.test(data))
+        note('socket', this.n, 'sent', data.slice(5, 130));
+      super.send(data);
+    }
+  };
+  window.RTCPeerConnection = class extends Peer {
+    constructor(config?: RTCConfiguration) {
+      super(config);
+      const n = ++peers;
+      note('peer', n, 'made');
+      this.addEventListener('signalingstatechange', () => note('peer', n, 'signaling', this.signalingState));
+      this.addEventListener('icegatheringstatechange', () => note('peer', n, 'gathering', this.iceGatheringState));
+      this.addEventListener('iceconnectionstatechange', () => note('peer', n, 'ice', this.iceConnectionState));
+      this.addEventListener('connectionstatechange', () => note('peer', n, 'link', this.connectionState));
+      this.addEventListener('datachannel', () => note('peer', n, 'channel'));
+    }
+  };
+}
 async function open(browser: Browser, url: string, problems: string[]) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   page.on('pageerror', e => problems.push(`uncaught: ${e.message}`));
   page.on('console', m => {
     if (m.type() === 'error') problems.push(`console: ${m.text().slice(0, 300)}`);
   });
+  await page.addInitScript(traceLink);
   await page.goto(url);
   await page.waitForFunction(() => '__bs' in window, null, { timeout: 90_000 });
   await page.evaluate(() => window.__bs.drive.drawOnDemand());

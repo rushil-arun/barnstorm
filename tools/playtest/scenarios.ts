@@ -83,8 +83,8 @@ export const SCENARIOS: Scenario[] = [
       const link = await t.run(async () => {
         const { drive, net } = window.__bs;
         for (let i = 0; i < 100 && net?.transport !== 'UDP'; i++) await drive.wait(100);
-        const { pc } = net ?? {};
-        return { via: net?.transport, ice: pc?.iceConnectionState, link: pc?.connectionState };
+        const via = net?.transport ?? 'none';
+        return via === 'UDP' ? { via } : { via, now: Math.round(performance.now()), steps: window.__link };
       }, null);
       t.check('plays over UDP', link.via === 'UDP', link);
       await t.shot('spawn');
