@@ -368,15 +368,27 @@ describe('lobby', () => {
     const r = new Room('HOST', 2, false),
       a = join(r, 'A').m!,
       b = join(r, 'B').m!;
-    r.handle(b.id, { t: 'bots', on: true });
+    r.handle(b.id, { t: 'bots', on: true, level: 'medium' });
     expect(r.members.size).toBe(2);
     r.leave(a.id);
     r.handle(b.id, { t: 'start' });
     expect(r.phase).toBe('lobby'); // nobody to play against
-    r.handle(b.id, { t: 'bots', on: true });
+    r.handle(b.id, { t: 'bots', on: true, level: 'medium' });
     expect(r.members.size).toBe(4);
     r.handle(b.id, { t: 'start' });
     expect(r.phase).toBe('countdown');
+  });
+  it('the host sets how good the bots are, and it carries over to bots already seated', () => {
+    const r = new Room('SKIL', 2, false),
+      a = join(r, 'A').m!,
+      b = join(r, 'B').m!;
+    r.handle(a.id, { t: 'bots', on: true, level: 'easy' });
+    r.handle(b.id, { t: 'bots', on: true, level: 'hard' });
+    expect(r.level).toBe('easy');
+    const seated = [...r.members.values()].filter(m => m.bot);
+    r.handle(a.id, { t: 'bots', on: true, level: 'hard' });
+    expect(r.level).toBe('hard');
+    expect([...r.members.values()].filter(m => m.bot)).toEqual(seated);
   });
   it('freezes players during the countdown and swaps sides each round', () => {
     const r = new Room('SIDE', 1, true),

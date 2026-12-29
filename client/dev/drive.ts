@@ -1,6 +1,6 @@
 /** Scripted player for playtests in development builds. Drives the real input path; available as window.__bs.drive. */
 import { B, eyePos } from '../../shared/movement.ts';
-import type { ClientMsg, Mode } from '../../shared/protocol.ts';
+import type { BotLevel, ClientMsg, Mode } from '../../shared/protocol.ts';
 import type { V3 } from '../../shared/math.ts';
 import type { Game } from '../game.ts';
 import type { Controls } from '../input.ts';
@@ -10,7 +10,7 @@ export interface Handle {
   readonly game: Game | null;
   readonly ctl: Controls;
   readonly env: Environment;
-  join(how: 'create' | 'practice', mode: Mode, name: string): Promise<void>;
+  join(how: 'create' | 'practice', mode: Mode, name: string, code?: string, level?: BotLevel): Promise<void>;
   leave(): void;
 }
 /** Without a graphics card, preparing the first picture can block the page for many seconds. */
@@ -84,7 +84,7 @@ export class Driver {
     start.click();
   }
   practice(mode: Mode) {
-    return this.bs.join('practice', mode, 'Tester');
+    return this.bs.join('practice', mode, 'Tester', undefined, 'hard');
   }
   hold(buttons: number) {
     this.buttons = buttons;

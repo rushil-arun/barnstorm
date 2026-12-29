@@ -32,6 +32,7 @@ import {
   type ServerMsg,
   type ShotHit,
   type Snapshot,
+  type BotLevel,
 } from '../shared/protocol.ts';
 import { PROPS, type PropKind, propDef } from '../shared/props.ts';
 import type { Actors, AudioSys, Environment, Sound, UI } from './api.ts';
@@ -92,6 +93,7 @@ export class Game {
   endsTick = 0;
   roster = new Map<number, RosterEntry>();
   botsOn = false;
+  botLevel: BotLevel = 'medium';
   world: World;
   move: MoveState = newMove([0, 0, 0]);
   arms: ArmState = newArms();
@@ -419,7 +421,8 @@ export class Game {
       case 'roster':
         this.roster = new Map(m.players.map(p => [p.id, p]));
         this.botsOn = m.bots;
-        if (this.phase === 'lobby') this.ui.lobby(this.code, this.mode, m.players, this.id, m.bots);
+        this.botLevel = m.level;
+        if (this.phase === 'lobby') this.ui.lobby(this.code, this.mode, m.players, this.id, m.bots, m.level);
         break;
       case 'phase': {
         const old = this.phase;
@@ -434,7 +437,7 @@ export class Game {
           this.act.showView(false);
           this.act.updatePlayers([], this.roster, 0, 0.016); // no bodies or name tags behind the lobby
           this.act.respawnAll();
-          this.ui.lobby(this.code, this.mode, [...this.roster.values()], this.id, this.botsOn);
+          this.ui.lobby(this.code, this.mode, [...this.roster.values()], this.id, this.botsOn, this.botLevel);
         } else if (m.phase === 'matchEnd') {
           this.ui.matchEnd(m.winner === this.team, [...this.roster.values()], m.score, this.team);
           this.snd.play(m.winner === this.team ? 'round_win' : 'round_lose');

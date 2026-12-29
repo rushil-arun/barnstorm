@@ -7,6 +7,7 @@ import {
   ROUNDS_TO_WIN,
 } from '../shared/constants.ts';
 import {
+  type BotLevel,
   type ClientMsg,
   type Mode,
   type NetPlayer,
@@ -50,6 +51,7 @@ export class Room {
   members = new Map<number, Member>();
   host = -1;
   bots = false;
+  level: BotLevel;
   phase: Phase = 'lobby';
   round = 0;
   score: [number, number] = [0, 0];
@@ -59,7 +61,8 @@ export class Room {
   private rosterDirty = false;
   private rosterAt = 0;
   private outbox: ServerMsg[] = [];
-  constructor(code: string, mode: Mode, isPublic: boolean, practice = false) {
+  constructor(code: string, mode: Mode, isPublic: boolean, practice = false, level: BotLevel = 'medium') {
+    this.level = level;
     this.code = code;
     this.rand = rng(seedOf(code));
     this.mode = mode;
@@ -142,14 +145,14 @@ export class Room {
       for (const t of [0, 1] as const)
         while (this.team(t).length < this.mode) {
           const used = new Set([...this.members.values()].map(m => m.name));
-          this.addMember(BOT_NAMES.find(n => !used.has(n)) ?? 'Bot', t, new Bot(this.rand), null);
+          this.addMember(BOT_NAMES.find(n => !used.has(n)) ?? 'Bot', t, new Bot(this.rand, this.level), null);
         }
     } else for (const m of [...this.members.values()]) if (m.bot) this.drop(m.id);
   }
   /** Hands a seat to the computer while its connection keeps watching (used by server/dev/bench.ts). */
   seatBot(id: number) {
     const m = this.members.get(id);
-    if (m) m.bot = new Bot(this.rand);
+    if (m) m.bot = new Bot(this.rand, this.level);
   }
   private autoStart() {
     if (this.phase !== 'lobby') return;
@@ -180,6 +183,8 @@ export class Room {
       this.autoStart();
     } else if (msg.t === 'bots' && lobby && id === this.host) {
       this.bots = msg.on;
+      this.level = msg.level;
+      for (const x of this.members.values()) x.bot?.setLevel(this.level);
       this.fill();
       this.roster();
     } else if (msg.t === 'start' && lobby && id === this.host) {
@@ -315,7 +320,7 @@ export class Room {
       dmg: m.player.dmg,
       ping: m.ping,
     }));
-    this.send({ t: 'roster', players, bots: this.bots });
+    this.send({ t: 'roster', players, bots: this.bots, level: this.level });
   }
   private snapshots() {
     const players: NetPlayer[] = [];

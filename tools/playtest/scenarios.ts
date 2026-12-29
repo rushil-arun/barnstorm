@@ -308,9 +308,10 @@ export const SCENARIOS: Scenario[] = [
           const s = start.get(p.id) ?? p.p;
           return Math.round(Math.hypot(p.p[0] - s[0], p.p[2] - s[2]));
         });
-        return { players: game.roster.size, moved };
+        return { players: game.roster.size, moved, level: game.botLevel };
       }, null);
       t.check('four players', r.players === 4, r.players);
+      t.check('the bots are as hard as asked for', r.level === 'hard', r.level);
       t.check('every bot goes somewhere', r.moved.length >= 2 && r.moved.every(m => m > 3), r.moved);
     },
   },
