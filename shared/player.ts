@@ -3,7 +3,8 @@ import { B, type Input, type MoveState, type StepFx, stepMove } from './movement
 import { type ArmState, type Shot, heavyOf, stepArms } from './combat.ts';
 import type { PropKind } from './props.ts';
 import type { World } from './world.ts';
-export type HandAction = 'throw' | 'place' | 'drop' | 'pickup';
+/** `lower` = set down on purpose, `drop` = the hands were needed for something else, so it simply falls. */
+export type HandAction = 'throw' | 'place' | 'lower' | 'drop' | 'pickup';
 export interface PlayerBody {
   move: MoveState;
   arms: ArmState;
@@ -30,7 +31,7 @@ export function stepPlayer(s: PlayerBody, raw: Input, world: World, ctx: StepCon
     if (fx.zipOn) action = 'drop';
     else if (down & B.FIRE) action = 'throw';
     else if (down & B.PLACE) action = 'place';
-    else if (down & (B.DROP | B.USE)) action = 'drop';
+    else if (down & (B.DROP | B.USE)) action = 'lower';
   } else if (down & B.USE && !fx.zipOn && !wasOnZip) action = 'pickup';
   if (action === 'throw') s.arms.cool = THROW_COOLDOWN;
   const busy = ctx.held !== null || s.move.climbing || s.move.zip >= 0;

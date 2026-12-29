@@ -79,7 +79,12 @@ export const SCENARIOS: Scenario[] = [
     mode: 'sandbox',
     corrections: 0,
     async play(t) {
-      const link = await t.run(() => window.__bs.net?.transport ?? 'none', null);
+      // Every match starts on TCP and moves to UDP once that link opens, which takes seconds on a slow machine.
+      const link = await t.run(async () => {
+        const { drive, net } = window.__bs;
+        for (let i = 0; i < 100 && net?.transport !== 'UDP'; i++) await drive.wait(100);
+        return net?.transport ?? 'none';
+      }, null);
       t.check('plays over UDP', link === 'UDP', link);
       await t.shot('spawn');
       const at = () => t.run((): V3 => [...window.__bs.game!.move.p], null);
@@ -133,6 +138,33 @@ export const SCENARIOS: Scenario[] = [
       const p = await settle(t, hay.id, 1800);
       t.check('a throw carries it over 2 m', !!p && far(p, hay.p) > 2, p);
       await t.shot('thrown-hay');
+    },
+  },
+  {
+    name: 'set down',
+    mode: 'sandbox',
+    corrections: 9,
+    async play(t) {
+      const hay = await approach(t, 'hay', [-26, 14.3], [-26, 16.2]);
+      await pickUp(t);
+      const near = await t.run(async id => {
+        const { drive, game } = window.__bs;
+        if (!game) throw new Error('no match');
+        drive.aim([-29, 0.6, 16.2]);
+        await drive.wait(100);
+        await drive.press(drive.B.USE);
+        await drive.until(() => game.held === null, 1500, 'empty hands');
+        await drive.wait(200);
+        const me = game.move.p,
+          p = drive.prop(id);
+        if (!p) throw new Error('the bale is gone');
+        drive.aim(p);
+        return { p, reach: Math.hypot(p[0] - me[0], p[2] - me[2]) };
+      }, hay.id);
+      const end = await settle(t, hay.id, 1200);
+      t.check('E sets the bale down on the ground in front', near.p[1] < 0.31 && near.reach < 1.7, near);
+      t.check('and it stays there', !!end && far(end, near.p) < 0.03, end);
+      await t.shot('set-down-hay');
     },
   },
   {
