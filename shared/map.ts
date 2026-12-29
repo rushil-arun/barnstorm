@@ -526,6 +526,21 @@ export function buildMap(): GameMap {
       ['military', 20, 0.35, -19, 1.2],
       ['stepladder', 6.5, 0.7, 12, 0.4],
       ['bomb', -1, 0.2, 4.4, 0],
+      // Food and ammo to find: some in the open, the best of it out of the way.
+      ['apple', 2.8, 0.92, -1.5, 0],
+      ['apple', 3.2, 0.92, -1.2, 0],
+      ['apple', -24.2, 0.92, -10, 0],
+      ['apple', -23.8, 0.92, -9.9, 0],
+      ['apple', 26.8, 0.92, -4, 0],
+      ['apple', 27.2, 0.92, -4.1, 0],
+      ['milk', -15.9, 0.72, 2.1, 0],
+      ['milk', 13.6, 1.16, -7.7, 0],
+      ['pie', -19.2, 1.18, 7.8, 0],
+      ['pie', 13.6, 0.88, -11.5, 0],
+      ['pie', -1, 9.8, -19, 0],
+      ['ammo', -12.7, 3.3, -8, 0.4],
+      ['ammo', 19.1, 3.2, -9.6, 1.2],
+      ['ammo', 14.3, 0.94, 17.2, 0.2],
     ] as const)
       props.push({ kind: k, p: [px, py, pz], yaw });
   }

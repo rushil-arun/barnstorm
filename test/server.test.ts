@@ -225,6 +225,78 @@ describe('props', () => {
         sim.dispose();
       }
   });
+  it('food heals the hurt after a moment, and is wasted on nobody', () => {
+    const { sim, a, go, of } = setup();
+    sim.spawn(a, OPEN, 0);
+    const pie = hold(sim, a, 'pie');
+    a.lastSeq = 0;
+    go(1);
+    const press = () => (sim.pushInputs(a, sim.tick, [{ seq: a.lastSeq + 1, buttons: B.RELOAD, yaw: 0, pitch: 0, slot: 0 }]), sim.step()); // prettier-ignore
+    const wait = (n: number) => {
+      for (let i = 0; i < n; i++) {
+        sim.pushInputs(a, sim.tick, [{ seq: a.lastSeq + 1, buttons: 0, yaw: 0, pitch: 0, slot: 0 }]);
+        sim.step();
+      }
+    };
+    press();
+    wait(200);
+    expect(a.held).toBe(pie); // unhurt: nothing to eat for
+    a.hp = 30;
+    press();
+    wait(170);
+    expect(a.hp).toBe(30); // still chewing
+    wait(15);
+    expect(a.hp).toBe(90);
+    expect(a.held).toBeNull();
+    expect(sim.props.has(pie.id)).toBe(false);
+    expect(of('prop-').some(e => e.id === pie.id && !e.broken)).toBe(true);
+  });
+  it('grabs the apple on a crate when aiming just beside it, and the crate when aiming at the crate', () => {
+    const { sim, a, go } = setup();
+    sim.spawn(a, OPEN, 0);
+    const crate = sim.spawnProp('crate', [OPEN[0], 0.41, OPEN[2] - 1.6], [0, 0, 0, 1]),
+      apple = sim.spawnProp('apple', [OPEN[0], 0.87, OPEN[2] - 1.6], [0, 0, 0, 1]);
+    go(20);
+    const at = (y: number) => {
+      a.yaw = 0.07;
+      a.pitch = Math.atan2(y - (a.move.p[1] + 1.66), 1.6);
+      return sim.aimedProp(a);
+    };
+    expect(at(0.83)).toBe(apple);
+    expect(at(0.3)).toBe(crate);
+  });
+  it('letting go of food stops the meal', () => {
+    const { sim, a } = setup();
+    sim.spawn(a, OPEN, 0);
+    hold(sim, a, 'milk');
+    a.hp = 30;
+    for (const [buttons, n] of [
+      [0, 1],
+      [B.RELOAD, 1],
+      [0, 30],
+      [B.USE, 1],
+      [0, 200],
+    ])
+      for (let i = 0; i < n; i++) {
+        sim.pushInputs(a, sim.tick, [{ seq: a.lastSeq + 1, buttons, yaw: 0, pitch: 0, slot: 0 }]);
+        sim.step();
+      }
+    expect(a.hp).toBe(30);
+  });
+  it('an ammo tin fills the spare rounds and adds one grenade', () => {
+    const { sim, a } = setup();
+    sim.spawn(a, OPEN, 0);
+    a.arms.reserve = a.arms.reserve.map(() => 0);
+    a.arms.ammo[4] = 0;
+    hold(sim, a, 'ammo');
+    for (let i = 0; i < 120; i++) {
+      sim.pushInputs(a, sim.tick, [{ seq: a.lastSeq + 1, buttons: i === 1 ? B.RELOAD : 0, yaw: 0, pitch: 0, slot: 0 }]);
+      sim.step();
+    }
+    expect(a.held).toBeNull();
+    expect(a.arms.reserve).toEqual([60, 24, 54, 0, 0, 90]);
+    expect(a.arms.ammo[4]).toBe(1);
+  });
   it('never releases inside a wall', () => {
     const { sim, a, go } = setup();
     const z = HOUSE.z + HOUSE.l / 2;

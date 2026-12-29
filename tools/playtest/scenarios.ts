@@ -210,6 +210,43 @@ export const SCENARIOS: Scenario[] = [
     },
   },
   {
+    name: 'eat and restock',
+    mode: 'sandbox',
+    corrections: 9,
+    async play(t) {
+      const tin = await t.run(() => window.__bs.drive.nearest('ammo', [-12.7, -8]), null);
+      t.check('ammo tins lie around', tin >= 0, tin);
+      // A grenade of our own, thrown a few steps away, is the quickest way to need food.
+      await approach(t, 'apple', [-24, -10], [-24, -8.2]);
+      await t.shot('apples-on-a-crate');
+      const hurt = await t.run(async () => {
+        const { drive, game } = window.__bs;
+        if (!game) throw new Error('no match');
+        await drive.go([[-24, -3]]);
+        window.__bs.ctl.slot = 4;
+        await drive.wait(500);
+        window.__bs.ctl.pitch = -1.1;
+        window.__bs.ctl.yaw = Math.PI;
+        await drive.press(drive.B.FIRE);
+        await drive.wait(3200);
+        return game.hp;
+      }, null);
+      t.check('a grenade nearby hurts but does not kill', hurt > 0 && hurt < 90, hurt);
+      await approach(t, 'apple', [-24, -10], [-24, -8.2]);
+      const kind = await pickUp(t);
+      t.check('picks up an apple', kind === 'apple', kind);
+      await t.shot('apple-in-hand');
+      await t.key('KeyR', 60);
+      await t.run(() => window.__bs.drive.wait(500), null);
+      await t.shot('eating');
+      const after = await t.run(async () => {
+        await window.__bs.drive.wait(1500);
+        return { hp: window.__bs.game!.hp, held: window.__bs.game!.held };
+      }, null);
+      t.check('R eats it and heals 20', after.held === null && after.hp === Math.min(100, hurt + 20), after);
+    },
+  },
+  {
     name: 'kick',
     mode: 'sandbox',
     corrections: 9,

@@ -1,6 +1,6 @@
 /** Weapon rules shared by client prediction and the server. */
 import { type Quat, type V3, add, clamp, norm, qAxis, qMul, qRot, rng, viewDir, yawQuat } from './math.ts';
-import { DT } from './constants.ts';
+import { DT, MAX_HP } from './constants.ts';
 import { B, type Input, type MoveState, eyePos } from './movement.ts';
 import { type PropKind, propDef } from './props.ts';
 export type WeaponId = 'rifle' | 'shotgun' | 'pistol' | 'hatchet' | 'grenade' | 'smg';
@@ -252,5 +252,16 @@ export function heldPose(kind: PropKind, m: { p: V3; h: number }, yaw: number, p
   const reach = 0.45 + d.h[2],
     y = m.p[1] + m.h * 0.6 + pt * 0.55;
   return { p: add([m.p[0], y, m.p[2]], qRot(qy, [0, 0, -reach])), q: qMul(qy, qAxis([1, 0, 0], pt * 0.5)) };
+}
+/** Whether using up this prop would do its carrier any good. */
+export function useful(k: PropKind, hp: number, a: Pick<ArmState, 'ammo' | 'reserve'>): boolean {
+  const u = propDef(k).use;
+  if (u?.heal) return hp < MAX_HP;
+  return !!u?.ammo && (SLOTS.some((s, i) => a.reserve[i] < WEAPONS[s].reserve) || a.ammo[4] < WEAPONS.grenade.mag);
+}
+/** What an ammo tin does. */
+export function restock(a: ArmState) {
+  SLOTS.forEach((s, i) => (a.reserve[i] = WEAPONS[s].reserve));
+  a.ammo[4] = Math.min(WEAPONS.grenade.mag, a.ammo[4] + 1);
 }
 export const heavyOf = (k: PropKind | null) => (k ? Math.min(1, propDef(k).mass / 34) : 0);

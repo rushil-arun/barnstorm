@@ -19,11 +19,22 @@ import {
   viewDir,
   yawQuat,
 } from '../shared/math.ts';
+import { reachProp } from '../shared/reach.ts';
 import { DT, HEAD_R, MAX_HP, MAX_LOOSE_PROPS, MAX_REWIND_TICKS, PLAYER_R, TICK_RATE } from '../shared/constants.ts';
 import { World, type Box, makeBox, rayBox, rayCapsule, raySphere, sphereBox } from '../shared/world.ts';
 import { B, type Input, type MoveState, eyePos, newMove } from '../shared/movement.ts';
 import { stepPlayer } from '../shared/player.ts';
-import { type ArmState, type Shot, WEAPONS, type WeaponDef, falloff, heldPose, newArms } from '../shared/combat.ts';
+import {
+  type ArmState,
+  type Shot,
+  WEAPONS,
+  type WeaponDef,
+  falloff,
+  heldPose,
+  newArms,
+  restock,
+  useful,
+} from '../shared/combat.ts';
 import { MAT_PEN } from '../shared/map.ts';
 import { PROPS, type PropKind, propDef } from '../shared/props.ts';
 import type { Cause, PropState, ServerMsg, ShotHit, WorldSync } from '../shared/protocol.ts';
@@ -54,6 +65,7 @@ export interface Player {
   yaw: number;
   pitch: number;
   held: Prop | null;
+  usedAt: number; // tick at which the held thing is used up, 0 = not using it
   kickCd: number;
   body: Body;
   hist: Pose[];
@@ -94,7 +106,6 @@ const NUDGES = [0, 0.15, 0.3, 0.45]
   .flatMap(x => [0, -0.15, 0.15, -0.3, 0.3, -0.45, 0.45].map(s => [x, s] as const))
   .sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
 const CREDIT_CAP = 15,
-  REACH = 2.4,
   CAR_SAFE = new Set(['invisible']);
 const skipInvisible = (b: Box) => b.piece >= 0 && CAR_SAFE.has(MAP.pieces[b.piece].mat);
 let settled: { p: V3; q: Quat }[] | null = null; // resting poses of the initial props, computed once
@@ -133,6 +144,7 @@ export class Sim {
     }
     for (const p of this.players.values()) {
       p.held = null;
+      p.usedAt = 0;
       p.alive = false;
       p.body.setTranslation({ x: p.id * 2, y: -50, z: 0 }, false);
     }
@@ -185,6 +197,7 @@ export class Sim {
       yaw: 0,
       pitch: 0,
       held: null,
+      usedAt: 0,
       kickCd: 0,
       body: this.phys.player(),
       hist: [],
@@ -281,6 +294,7 @@ export class Sim {
       }
     }
     if (action === 'pickup') this.pickup(p);
+    else if (action === 'use') this.startUse(p);
     else if (action) this.release(p, action);
     if (kick && p.kickCd === 0) this.kick(p);
     if (shot) this.fire(p, shot, clamp(q.view, this.tick - MAX_REWIND_TICKS, this.tick));
@@ -310,6 +324,7 @@ export class Sim {
           ? { x: p.move.p[0], y: p.move.p[1] + 0.9 - (p.move.h < 1.5 ? 0.3 : 0), z: p.move.p[2] }
           : { x: p.id * 2, y: -50, z: 0 },
       );
+      this.finishUse(p);
       if (p.held) {
         const h = heldPose(p.held.kind, p.move, p.yaw, p.pitch);
         p.held.p = h.p;
@@ -390,6 +405,7 @@ export class Sim {
     if (!this.props.delete(p.id)) return;
     if (p.holder) {
       p.holder.held = null;
+      p.holder.usedAt = 0;
       p.holder = null;
     }
     this.wakeNear(p.p, 2);
@@ -504,33 +520,25 @@ export class Sim {
     pr.q = h.q;
     this.emit({ t: 'hold', prop: pr.id, id: p.id });
   }
-  /** Same rule the client uses for its prompt: exact ray first, then the closest carryable prop within a narrow cone. */
   aimedProp(p: Player): Prop | null {
-    const o = eyePos(p.move),
-      d = viewDir(p.yaw, p.pitch),
-      h = this.world.raycast(o, d, REACH, skipInvisible),
-      ok = (x?: Prop) => (x && !x.holder && propDef(x.kind).carry ? x : null);
-    if (h && h.prop >= 0) {
-      const x = ok(this.props.get(h.prop));
-      if (x) return x;
-    }
-    let best: Prop | null = null,
-      bs = 0.88;
-    for (const x of this.props.values()) {
-      if (!ok(x)) continue;
-      const r = sub(x.p, o),
-        L = len(r);
-      if (L > REACH + 0.2) continue;
-      const c = dot(r, d) / (L || 1);
-      if (c > bs) {
-        const w = this.world.raycast(o, norm(r), L, b => skipInvisible(b) || b.prop === x.id);
-        if (!w || w.t > L - 0.1) {
-          bs = c;
-          best = x;
-        }
-      }
-    }
-    return best;
+    return reachProp(this.world, eyePos(p.move), viewDir(p.yaw, p.pitch), this.props.values(), x => !x.holder);
+  }
+  /** Eating and restocking take a moment, and stop when the thing leaves the hands. */
+  private startUse(p: Player) {
+    const u = p.held && propDef(p.held.kind).use;
+    if (!p.held || !u || p.usedAt || !this.live || !useful(p.held.kind, p.hp, p.arms)) return;
+    p.usedAt = this.tick + seconds(u.seconds);
+    this.emit({ t: 'use', id: p.id, prop: p.held.id, ticks: seconds(u.seconds) });
+  }
+  private finishUse(p: Player) {
+    if (!p.usedAt || this.tick < p.usedAt) return;
+    p.usedAt = 0;
+    const pr = p.held;
+    if (!pr) return;
+    const u = propDef(pr.kind).use;
+    if (u?.heal) p.hp = Math.min(MAX_HP, p.hp + u.heal);
+    if (u?.ammo) restock(p.arms);
+    this.removeProp(pr, false);
   }
   private clear(kind: PropKind, p: V3, q: Quat): boolean {
     const h = propDef(kind).h,
@@ -641,6 +649,7 @@ export class Sim {
     }
     pr.holder = null;
     p.held = null;
+    p.usedAt = 0;
     pr.p = pos;
     pr.q = q;
     pr.v = v;

@@ -72,6 +72,7 @@ export type ServerMsg =
   | { t: 'prop-'; id: number; broken: boolean }
   | { t: 'hold'; prop: number; id: number }
   | { t: 'unhold'; prop: number; id: number; how: 'throw' | 'drop' | 'lower' | 'place'; p: V3; q: Quat; v: V3 }
+  | { t: 'use'; prop: number; id: number; ticks: number } // starts eating or restocking; the prop is gone when it is done
   | { t: 'boom'; at: V3; r: number; kind: PropKind }
   | { t: 'arm'; prop: number; fuse: number } // bomb or grenade fuse lit
   | { t: 'thud'; prop: number; at: V3; power: number } // impact sound, 0..1

@@ -268,6 +268,32 @@ export const RECIPES: Record<Sound, Recipe> = {
       k.modal(0.05, 190, WOOD, 0.05, 0.5);
     },
   },
+  eat: {
+    dur: 1.5,
+    n: 2,
+    peak: 0.34,
+    far: 5,
+    make: k => {
+      // three bites: a crunch, then chewing
+      for (const t of [0.08, 0.55, 1.0]) {
+        for (let i = 0; i < 6; i++)
+          k.noise(t + i * 0.016 + k.r() * 0.01, 'bandpass', 1500 + k.r() * 2600, { q: 1.4, d: 0.02, g: 0.9 });
+        for (let i = 0; i < 2; i++) k.noise(t + 0.2 + i * 0.11, 'lowpass', 520, { a: 0.02, d: 0.05, g: 0.5 });
+      }
+    },
+  },
+  drink: {
+    dur: 1.8,
+    n: 2,
+    peak: 0.32,
+    far: 5,
+    make: k => {
+      for (const t of [0.15, 0.55, 0.95, 1.35]) {
+        k.tone(t, 'sine', k.v(170), { a: 0.015, d: 0.09, g: 0.9, f2: 330, sweep: 0.08 });
+        k.noise(t + 0.03, 'bandpass', 700, { q: 2, a: 0.01, d: 0.06, g: 0.35 });
+      }
+    },
+  },
   throw: {
     dur: 0.4,
     n: 3,

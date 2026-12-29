@@ -18,8 +18,9 @@ import { DT, HEAD_R, INTERP_TICKS, PLAYER_R, ROUND_SECONDS, TICK_RATE } from '..
 import { World, makeBox, rayCapsule, raySphere } from '../shared/world.ts';
 import { MAT_PEN, type GameMap, type Mat } from '../shared/map.ts';
 import { B, type Input, type MoveState, type StepFx, cloneMove, eyePos, newMove, zipNear } from '../shared/movement.ts';
+import { reachProp } from '../shared/reach.ts';
 import { type StepContext, stepPlayer } from '../shared/player.ts';
-import { type ArmState, SLOTS, type Shot, WEAPONS, cloneArms, heldPose, newArms } from '../shared/combat.ts';
+import { type ArmState, SLOTS, type Shot, WEAPONS, cloneArms, heldPose, newArms, useful } from '../shared/combat.ts';
 import {
   PF,
   encodeInputs,
@@ -57,6 +58,10 @@ const LABEL: Record<PropKind, string> = {
   cardboard: 'cardboard box',
   chair: 'chair',
   plank: 'plank',
+  apple: 'apple',
+  milk: 'milk',
+  pie: 'pie',
+  ammo: 'ammo tin',
   bomb: 'BOMB',
   grenade: 'grenade',
 };
@@ -93,6 +98,8 @@ export class Game {
   endsTick = 0;
   roster = new Map<number, RosterEntry>();
   botsOn = false;
+  /** Eating or restocking, by the server's clock. */
+  private using: { from: number; ticks: number } | null = null;
   botLevel: BotLevel = 'medium';
   world: World;
   move: MoveState = newMove([0, 0, 0]);
@@ -585,6 +592,14 @@ export class Game {
         if (m.how === 'throw') this.snd.play('throw', m.id === this.id ? undefined : m.p);
         break;
       }
+      case 'use': {
+        const kind = this.props.get(m.prop)?.state.kind,
+          at = m.id === this.id ? undefined : this.remote.find(p => p.id === m.id)?.p;
+        if (m.id === this.id) this.using = { from: this.serverTick, ticks: m.ticks };
+        else if (!at) break;
+        this.snd.play(kind === 'ammo' ? 'reload' : kind === 'milk' ? 'drink' : 'eat', at);
+        break;
+      }
       case 'boom': {
         this.act.explosion(m.at, m.r, m.kind);
         this.env.scorch(m.at, m.r * 0.45);
@@ -698,6 +713,7 @@ export class Game {
       this.ctl.sticky.clear();
       this.ctl.sample();
     }
+    if (!this.held) this.using = null;
     this.interp();
     for (const p of this.remote) {
       const s = Math.hypot(p.v[0], p.v[2]);
@@ -798,6 +814,7 @@ export class Game {
         lookDX: c.dx,
         lookDY: c.dy,
         velY: this.move.v[1],
+        using: this.usingFor(),
       },
       dt,
     );
@@ -851,18 +868,23 @@ export class Game {
       prompt,
       held: this.held,
       heldHp: this.heldHp,
+      using: this.usingFor(),
+      useful: !!this.held && useful(this.held, this.hp, this.arms),
       yaw: this.ctl.yaw,
       scoped,
       spectating,
     });
     this.ui.scoreboard(this.ctl.tab, [...this.roster.values()], this.score, this.team);
   }
+  /** 0 = not using what is carried, 1 = just used up. */
+  private usingFor() {
+    return this.using ? clamp((this.serverTick - this.using.from) / this.using.ticks, 0.001, 1) : 0;
+  }
   private aimProp(): number | null {
     if (!this.alive || this.held || this.move.zip >= 0) return null;
-    const h = this.world.raycast(eyePos(this.move), viewDir(this.ctl.yaw, this.ctl.pitch), 2.4);
-    if (!h || h.prop < 0) return null;
-    const t = this.props.get(h.prop);
-    return t && propDef(t.state.kind).carry ? h.prop : null;
+    const seen = [...this.props.values()].map(t => t.state),
+      d = viewDir(this.ctl.yaw, this.ctl.pitch);
+    return reachProp(this.world, eyePos(this.move), d, seen, x => x.holder < 0)?.id ?? null;
   }
   dispose() {
     this.timers.dispose();

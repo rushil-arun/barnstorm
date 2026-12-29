@@ -10,6 +10,8 @@ export interface PropDef {
   throwSpeed: number;
   blast?: { r: number; dmg: number };
   fuse?: number;
+  /** Used up from the hands with the reload key. `heal` = hit points; `ammo` = fills every gun's spare rounds. */
+  use?: { seconds: number; heal?: number; ammo?: true };
 }
 const d = (
   x: number,
@@ -39,6 +41,10 @@ export const PROPS = {
   cardboard: d(0.52, 0.34, 0.39, 3, 12, 'paper', 16),
   chair: d(0.5, 1.0, 0.5, 6, 35, 'wood', 16),
   plank: d(0.24, 2.0, 0.06, 5, 40, 'wood', 17),
+  apple: d(0.1, 0.1, 0.1, 1, 10, 'paper', 20, { use: { seconds: 1.4, heal: 20 } }),
+  milk: d(0.11, 0.27, 0.11, 1.5, 10, 'plastic', 19, { shape: 'cyl', use: { seconds: 2, heal: 35 } }),
+  pie: d(0.32, 0.09, 0.32, 1.5, 15, 'paper', 16, { shape: 'cyl', use: { seconds: 3, heal: 60 } }),
+  ammo: d(0.3, 0.2, 0.17, 6, 300, 'metal', 15, { use: { seconds: 1.5, ammo: true } }),
   bomb: d(0.42, 0.3, 0.3, 10, 1e9, 'metal', 9, { blast: { r: 9, dmg: 170 }, fuse: 5 }),
   grenade: d(0.09, 0.36, 0.09, 1, 1e9, 'metal', 17, {
     shape: 'cyl',

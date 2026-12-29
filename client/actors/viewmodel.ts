@@ -5,7 +5,7 @@ import type { Assets, Environment, ViewState } from '../api.ts';
 import { SLOTS, type WeaponId, heldPose } from '../../shared/combat.ts';
 import { clamp } from '../../shared/math.ts';
 import { type PropKind, propDef } from '../../shared/props.ts';
-import { propGrip } from './grips.ts';
+import { oneHanded, propGrip } from './grips.ts';
 import { type Grip, Rig, SIDES, type Side, grip, lerpGrip, short } from './rig.ts';
 import { LONG, type Weapon, weapon } from './weapons.ts';
 
@@ -225,12 +225,20 @@ export class ViewModel {
       near = 0.42,
       edge = Math.tan((this.env.camera.getEffectiveFOV() * Math.PI) / 360) * near; // bottom of the picture
     this.handP.set(
-      x,
-      // the top third shows, and never rises to the crosshair
-      Math.min(-edge - h / 3, -0.16 * (near + 2 * z) - h) + y,
+      oneHanded(kind) ? x + 0.07 : x,
+      // the top third shows, or most of a small thing, and never rises to the crosshair
+      Math.min(oneHanded(kind) ? h * 0.8 - edge : -edge - h / 3, -0.16 * (near + 2 * z) - h) + y,
       -near - z - (this.thrown < 0.3 ? window01(this.thrown / 0.3, 0, 1, 0.45) * 0.3 : 0),
     );
     this.handQ.setFromAxisAngle(X, 0.1);
+    if (s.using > 0) {
+      // Up to the mouth, just below the picture's centre, with a small dip for every bite.
+      const t = ease(clamp(s.using / 0.18, 0, 1)),
+        bite = Math.max(0, Math.sin(s.using * Math.PI * 6)) * t;
+      this.handP.y += t * (0.07 + 0.012 * bite);
+      this.handP.z += t * (0.1 + 0.03 * bite);
+      this.handQ.setFromAxisAngle(X, 0.1 + 0.5 * t + 0.15 * bite);
+    }
   }
   /** Moves a prop from its simulated pose towards the hands. */
   inHand(o: THREE.Object3D) {
@@ -427,7 +435,7 @@ export class ViewModel {
       out = {} as Record<Side, Grip>;
     for (const side of SIDES) {
       const at = propGrip(kind, side);
-      if (inView(kind)) at.p.y += propDef(kind).h[1] * 0.75 * ease(this.lift); // up to where they show
+      if (inView(kind) && !oneHanded(kind)) at.p.y += propDef(kind).h[1] * 0.75 * ease(this.lift); // up to where they show
       const g = this.gripWorld(at, m4);
       g.p.x *= k;
       g.p.y *= k;

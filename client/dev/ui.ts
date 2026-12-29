@@ -59,6 +59,8 @@ const H: HudState = {
   prompt: null,
   held: null,
   heldHp: 1,
+  using: 0,
+  useful: true,
   yaw: 0.6,
   scoped: false,
   spectating: null,

@@ -88,6 +88,10 @@ export function buildProp(kind: PropKind, A: Assets): THREE.Group {
   } else if (kind === 'hay') inner = hay(A, h);
   else if (kind === 'chair') inner = chair(A);
   else if (kind === 'plank') inner = plank(A, h);
+  else if (kind === 'apple') inner = apple();
+  else if (kind === 'milk') inner = milk();
+  else if (kind === 'pie') inner = pie();
+  else if (kind === 'ammo') inner = ammoTin(h);
   else inner = bomb(h);
   inner.updateMatrixWorld(true);
   // Straws stick out of a hay bale. Fitting them into the box too left the bale smaller than it is solid, so it floated.
@@ -109,7 +113,8 @@ export function buildProp(kind: PropKind, A: Assets): THREE.Group {
     const g = bake(m.geometry, m.matrixWorld),
       r = new THREE.Mesh(g, m.material);
     r.name = m.name;
-    r.castShadow = r.receiveShadow = true;
+    r.receiveShadow = true;
+    r.castShadow = !(m.material as THREE.Material).transparent; // clear glass
     out.add(r);
   });
   return out;
@@ -354,6 +359,197 @@ function flip(g: THREE.BufferGeometry) {
 }
 
 /** Ladder-back kitchen chair: turned legs, curved slats, dished seat. */
+const lathe = (pts: [number, number][], seg = 28) =>
+  new THREE.LatheGeometry(
+    pts.map(([r, y]) => new THREE.Vector2(r, y)),
+    seg,
+  );
+const painted = (gs: THREE.BufferGeometry[], o: THREE.MeshPhysicalMaterialParameters) =>
+  new THREE.Mesh(flat(gs), new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0, ...o }));
+/** Colours every vertex by its place. */
+function tint(g: THREE.BufferGeometry, at: (x: number, y: number, z: number) => THREE.Color) {
+  const p = g.attributes.position,
+    c = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) at(p.getX(i), p.getY(i), p.getZ(i)).toArray(c, i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  return g;
+}
+function apple() {
+  const R = rng(4),
+    red = new THREE.Color('#7d0a08'),
+    gold = new THREE.Color('#a8661c'),
+    skin = lathe(
+      [
+        [0.0, -0.036],
+        [0.012, -0.043],
+        [0.024, -0.044],
+        [0.038, -0.034],
+        [0.047, -0.014],
+        [0.05, 0.008],
+        [0.045, 0.028],
+        [0.032, 0.041],
+        [0.018, 0.043],
+        [0.007, 0.036],
+        [0.0, 0.028],
+      ],
+      30,
+    ),
+    streak = Array.from({ length: 31 }, () => R());
+  const body = tint(skin, (x, y, z) => {
+    const a = ((Math.atan2(z, x) / (2 * Math.PI) + 1) % 1) * 30,
+      k = streak[Math.floor(a)] * 0.3 + Math.max(0, Math.abs(y) - 0.03) * 22;
+    return red.clone().lerp(gold, Math.min(0.85, k));
+  });
+  const stem = new THREE.CylinderGeometry(0.0022, 0.0016, 0.026, 7);
+  stem.rotateZ(0.25);
+  stem.translate(0.002, 0.043, 0);
+  const g = new THREE.Group();
+  g.add(painted([body, paint(stem, '#4a3016')], { roughness: 0.32, clearcoat: 0.35, clearcoatRoughness: 0.35 }));
+  return g;
+}
+/** A glass bottle: the milk is a solid of its own inside, a finger below the cap. */
+function milk() {
+  const glass = lathe([
+      [0, -0.135],
+      [0.048, -0.135],
+      [0.055, -0.128],
+      [0.055, 0.02],
+      [0.05, 0.05],
+      [0.029, 0.088],
+      [0.025, 0.112],
+      [0.028, 0.116],
+      [0.028, 0.124],
+    ]),
+    inside = lathe([
+      [0, -0.129],
+      [0.05, -0.127],
+      [0.051, 0.02],
+      [0.046, 0.048],
+      [0.026, 0.084],
+      [0.023, 0.095],
+      [0, 0.095],
+    ]),
+    cap = lathe([
+      [0.0305, 0.114],
+      [0.0305, 0.13],
+      [0.027, 0.135],
+      [0, 0.135],
+    ]),
+    g = new THREE.Group();
+  g.add(
+    painted([paint(inside, '#f3ecdc'), paint(cap, '#a8323a')], { roughness: 0.45 }),
+    new THREE.Mesh(
+      glass,
+      new THREE.MeshPhysicalMaterial({
+        color: '#dfeef0',
+        roughness: 0.06,
+        metalness: 0,
+        transparent: true,
+        opacity: 0.22,
+        depthWrite: false,
+      }),
+    ),
+  );
+  return g;
+}
+/** Apple pie in a tin: a crimped rim and a lattice over dark filling. */
+function pie() {
+  const R = rng(9),
+    crust = (g: THREE.BufferGeometry, k = 0) =>
+      tint(g, (x, y, z) =>
+        new THREE.Color('#a9651f').lerp(
+          new THREE.Color('#5c2c0c'),
+          Math.min(1, Math.max(0, k + 0.32 * Math.sin(x * 61 + z * 37) * Math.sin(z * 53 - x * 29) + y * 5)),
+        ),
+      );
+  const filling = new THREE.CircleGeometry(0.135, 40);
+  filling.rotateX(-Math.PI / 2);
+  filling.translate(0, 0.021, 0);
+  const parts = [paint(filling, '#4a1606')];
+  const rim = new THREE.TorusGeometry(0.139, 0.012, 10, 96);
+  rim.rotateX(Math.PI / 2);
+  const p = rim.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const a = Math.atan2(p.getZ(i), p.getX(i)),
+      k = 1 + 0.028 * Math.sin(a * 30);
+    p.setXYZ(i, p.getX(i) * k, p.getY(i) * (1 + 0.35 * Math.sin(a * 30)) + 0.03, p.getZ(i) * k);
+  }
+  rim.computeVertexNormals();
+  parts.push(crust(rim, 0.25));
+  for (const turn of [0, 1])
+    for (let i = -2; i <= 2; i++) {
+      const at = i * 0.048,
+        L = 2 * Math.sqrt(0.134 ** 2 - at ** 2),
+        s = new THREE.BoxGeometry(0.023, 0.006, L, 2, 1, 20),
+        q = s.attributes.position;
+      // over and under the strips that cross it
+      for (let k = 0; k < q.count; k++)
+        q.setY(k, q.getY(k) + 0.029 + 0.0035 * Math.cos((q.getZ(k) / 0.048) * Math.PI + (i + turn) * Math.PI));
+      s.translate(at + (R() - 0.5) * 0.004, 0, 0);
+      if (turn) s.rotateY(Math.PI / 2);
+      s.computeVertexNormals();
+      parts.push(crust(s, 0.12));
+    }
+  const tin = lathe(
+      [
+        [0, -0.045],
+        [0.11, -0.045],
+        [0.115, -0.042],
+        [0.148, 0.022],
+        [0.158, 0.024],
+        [0.16, 0.021],
+        [0.15, 0.018],
+        [0.118, -0.045],
+      ],
+      48,
+    ),
+    g = new THREE.Group();
+  g.add(
+    painted(parts, { roughness: 0.62 }),
+    new THREE.Mesh(
+      tin,
+      new THREE.MeshStandardMaterial({ color: '#a9abad', metalness: 1, roughness: 0.38, side: THREE.DoubleSide }),
+    ),
+  );
+  return g;
+}
+/** Olive steel ammunition can with a clamped lid, a folding handle and a yellow stencil band. */
+function ammoTin([x, y, z]: readonly number[]) {
+  const parts: THREE.BufferGeometry[] = [],
+    box = (w: number, h: number, d: number, px: number, py: number, pz: number, c: string, r = 0.004) => {
+      const g = new RoundedBoxGeometry(w, h, d, 3, r);
+      g.translate(px, py, pz);
+      parts.push(paint(g, c));
+    };
+  const H = y * 2 - 0.02;
+  box(x * 2 - 0.02, H - 0.03, z * 2 - 0.02, 0, -0.025, 0, '#4d5632', 0.008);
+  box(x * 2 - 0.008, 0.03, z * 2 - 0.008, 0, y - 0.035, 0, '#434b2b', 0.006);
+  for (const s of [-1, 1]) {
+    box(0.012, H * 0.62, 0.05, s * (x - 0.007), -0.012, 0, '#3a4126');
+    for (const k of [-1, 1]) box(x * 1.25, 0.006, 0.004, 0, k * 0.05 - 0.03, s * (z - 0.009), '#434b2b', 0.0015);
+    box(x * 1.1, 0.026, 0.002, 0, -0.03, s * (z - 0.0088), '#c8a23a', 0.0008);
+  }
+  const handle = new THREE.TubeGeometry(
+    new THREE.CatmullRomCurve3(
+      [
+        [-0.055, y - 0.024],
+        [-0.052, y - 0.006],
+        [0.052, y - 0.006],
+        [0.055, y - 0.024],
+      ].map(([a, b]) => new THREE.Vector3(a, b, 0)),
+      false,
+      'catmullrom',
+      0.1,
+    ),
+    30,
+    0.005,
+    8,
+  );
+  parts.push(paint(handle, '#2f3521'));
+  const g = new THREE.Group();
+  g.add(painted(parts, { roughness: 0.55, metalness: 0.35 }));
+  return g;
+}
 function chair(A: Assets) {
   const parts: THREE.BufferGeometry[] = [];
   const R = rng(21);
