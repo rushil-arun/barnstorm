@@ -13,6 +13,8 @@ export interface Handle {
   join(how: 'create' | 'practice', mode: Mode, name: string): Promise<void>;
   leave(): void;
 }
+/** Without a graphics card, preparing the first picture can block the page for many seconds. */
+const SETUP_MS = 30_000;
 export class Driver {
   readonly B = B;
   private timers = new Timers();
@@ -65,15 +67,15 @@ export class Driver {
   /** A live 1v1 whose opponent stands still, so physics can be tested in peace. */
   async sandbox() {
     await this.bs.join('create', 1, 'Tester');
-    await this.until(() => this.bs.game !== null, 5000, 'room');
+    await this.until(() => this.bs.game !== null, SETUP_MS, 'room');
     const ws = new WebSocket(location.origin.replace(/^http/, 'ws') + '/ws');
     this.dummies.push(ws);
     const send = (m: ClientMsg) => ws.send(JSON.stringify(m));
     ws.onopen = () => send({ t: 'join', name: 'Dummy', mode: 1, how: 'code', code: this.g.code });
-    await this.until(() => this.g.roster.size === 2, 5000, 'second player');
+    await this.until(() => this.g.roster.size === 2, SETUP_MS, 'second player');
     send({ t: 'ready', ready: true });
     this.start();
-    await this.until(() => this.g.phase === 'live' && this.g.alive, 12000, 'live round');
+    await this.until(() => this.g.phase === 'live' && this.g.alive, SETUP_MS, 'live round');
     return this.state();
   }
   private start() {
