@@ -13,23 +13,6 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run build
-  # TEMPORARY, not for main: the UDP failure shows on about 1 machine in 14, so this tries many machines once.
-  hunt:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix: { n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 24, cache: npm }
-      - run: npm ci
-      - uses: actions/cache@v4
-        with:
-          path: assets-src/model/Soldier.glb
-          key: soldier-r180
-      - run: npm run playtest -- --only join
   playtest:
     runs-on: ubuntu-latest
     timeout-minutes: 15
