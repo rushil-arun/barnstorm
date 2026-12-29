@@ -79,7 +79,12 @@ export const SCENARIOS: Scenario[] = [
     mode: 'sandbox',
     corrections: 0,
     async play(t) {
-      const link = await t.run(() => window.__bs.net?.transport ?? 'none', null);
+      // Every match starts on TCP and moves to UDP once that link opens, which takes seconds on a slow machine.
+      const link = await t.run(async () => {
+        const { drive, net } = window.__bs;
+        for (let i = 0; i < 100 && net?.transport !== 'UDP'; i++) await drive.wait(100);
+        return net?.transport ?? 'none';
+      }, null);
       t.check('plays over UDP', link === 'UDP', link);
       await t.shot('spawn');
       const at = () => t.run((): V3 => [...window.__bs.game!.move.p], null);
