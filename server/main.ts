@@ -70,7 +70,7 @@ function findRoom(m: Extract<ClientMsg, { t: 'join' }>): Room | string {
     for (const r of rooms.values())
       if (r.isPublic && r.mode === m.mode && r.phase === 'lobby' && r.humans.length > 0 && !r.full) return r;
   if (rooms.size >= MAX_ROOMS) return 'The server is full right now. Try again in a few minutes.';
-  const r = new Room(newCode(), m.mode, m.how === 'quick', m.how === 'practice');
+  const r = new Room(newCode(), m.mode, m.how === 'quick', m.how === 'practice', m.level);
   rooms.set(r.code, r);
   return r;
 }

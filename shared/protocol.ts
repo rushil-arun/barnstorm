@@ -8,6 +8,8 @@ import { newMove } from './movement.ts';
 import { PROP_KINDS, type PropKind } from './props.ts';
 
 export type Mode = 1 | 2 | 3; // players per team
+export const BOT_LEVELS = ['easy', 'medium', 'hard'] as const;
+export type BotLevel = (typeof BOT_LEVELS)[number];
 export type Phase = 'lobby' | 'countdown' | 'live' | 'roundEnd' | 'matchEnd';
 export interface RosterEntry {
   id: number;
@@ -36,11 +38,18 @@ export interface WorldSync {
 }
 
 export type ClientMsg =
-  | { t: 'join'; name: string; mode: Mode; code?: string; how: 'create' | 'code' | 'quick' | 'practice' }
+  | {
+      t: 'join';
+      name: string;
+      mode: Mode;
+      code?: string;
+      how: 'create' | 'code' | 'quick' | 'practice';
+      level?: BotLevel;
+    }
   | { t: 'rtc'; kind: 'answer' | 'candidate'; data: string; mid?: string }
   | { t: 'team'; team: 0 | 1 }
   | { t: 'ready'; ready: boolean }
-  | { t: 'bots'; on: boolean }
+  | { t: 'bots'; on: boolean; level: BotLevel }
   | { t: 'start' } // bots/start: host only
   | { t: 'ping'; c: number; rtt: number }
   | { t: 'leave' };
@@ -50,7 +59,7 @@ export type ServerMsg =
   | { t: 'error'; msg: string; fatal: boolean }
   | { t: 'rtc'; kind: 'offer' | 'candidate'; data: string; mid?: string }
   | { t: 'pong'; c: number; tick: number }
-  | { t: 'roster'; players: RosterEntry[]; bots: boolean }
+  | { t: 'roster'; players: RosterEntry[]; bots: boolean; level: BotLevel }
   | { t: 'phase'; phase: Phase; round: number; score: [number, number]; endsTick: number; winner: 0 | 1 | -1 } // -1 = draw / none yet
   | { t: 'sync'; world: WorldSync }
   | { t: 'spawn'; id: number; p: V3; yaw: number }

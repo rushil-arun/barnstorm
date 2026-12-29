@@ -73,12 +73,12 @@ const feed = () => {
   ui.kill('', 'Hollis', 'fall', false, -1, false);
 };
 ui.loaded();
-if (s !== 'menu') ui.lobby('KRTW', 2, roster, 1, false);
+if (s !== 'menu') ui.lobby('KRTW', 2, roster, 1, true, 'hard');
 const S: Record<string, () => void> = {
   menu: () => ui.menu(),
   loading: () => ui.loading(0.62, 'Loading barn'),
-  lobby: () => ui.lobby('KRTW', 2, roster, 1, false),
-  guest: () => ui.lobby('KRTW', 3, roster, 2, true),
+  lobby: () => ui.lobby('KRTW', 2, roster, 1, true, 'hard'),
+  guest: () => ui.lobby('KRTW', 3, roster, 2, true, 'medium'),
   settings: () => {
     ui.menu();
     click('Settings');

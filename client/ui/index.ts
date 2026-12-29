@@ -2,7 +2,7 @@ import './style.css';
 import { parseRecord } from '../../shared/parse.ts';
 import { Timers } from '../timers.ts';
 import type { CreateUI, Quality, Settings, UI, UIHandlers } from '../api.ts';
-import type { Mode, Phase, RosterEntry } from '../../shared/protocol.ts';
+import { BOT_LEVELS, type BotLevel, type Mode, type Phase, type RosterEntry } from '../../shared/protocol.ts';
 import { MAX_HP, ROUNDS_TO_WIN } from '../../shared/constants.ts';
 import { SLOTS, WEAPONS } from '../../shared/combat.ts';
 import { button, el, icon, Live, svg } from './dom.ts';
@@ -165,23 +165,35 @@ export const createUI: CreateUI = (h: UIHandlers): UI => {
   );
 
   // main menu
-  const name1 = nameInput(),
-    modes = el('div', 'modes');
-  modes.setAttribute('role', 'radiogroup');
-  modes.setAttribute('aria-label', 'Match size');
-  for (const m of [1, 2, 3] as Mode[]) {
-    const r = el('input');
-    r.type = 'radio';
-    r.name = 'mode';
-    r.checked = m === mode;
-    r.setAttribute('aria-label', `${m} versus ${m}`);
-    r.addEventListener('change', () => {
-      mode = m;
+  const name1 = nameInput();
+  /** A row of options of which one is on. */
+  const choice = <T>(label: string, options: [T, string][], first: T, pick: (v: T) => void) => {
+    const row = el('div', 'modes');
+    row.setAttribute('role', 'radiogroup');
+    row.setAttribute('aria-label', label);
+    const inputs = options.map(([v, name]) => {
+      const r = el('input');
+      r.type = 'radio';
+      r.name = label;
+      r.checked = v === first;
+      r.setAttribute('aria-label', name);
+      r.addEventListener('change', () => pick(v));
+      row.append(el('label', '', r, el('span', '', name)));
+      return r;
     });
-    modes.append(el('label', '', r, el('span', '', `${m}v${m}`)));
-  }
+    return { row, set: (v: T) => options.forEach(([o], i) => (inputs[i].checked = o === v)) };
+  };
+  const modes = choice<Mode>(
+    'Match size',
+    ([1, 2, 3] as const).map(m => [m, `${m}v${m}`]),
+    mode,
+    m => (mode = m),
+  );
+  const LEVELS = BOT_LEVELS.map(l => [l, l[0].toUpperCase() + l.slice(1)] as [BotLevel, string]);
+  let level: BotLevel = 'medium';
+  const menuLevel = choice('Bot skill', LEVELS, level, l => (level = l));
   const go = (how: 'create' | 'quick' | 'practice') => {
-    h.join(how, mode, takeName(name1));
+    h.join(how, mode, takeName(name1), undefined, level);
   };
   const codeIn = el('input', 'text code');
   codeIn.maxLength = 4;
@@ -194,7 +206,7 @@ export const createUI: CreateUI = (h: UIHandlers): UI => {
     joinBtn.disabled = codeIn.value.length < 4;
   });
   const joinBtn = button('ghost', 'Join', () => {
-    if (codeIn.value.length === 4) h.join('code', mode, takeName(name1), codeIn.value);
+    if (codeIn.value.length === 4) h.join('code', mode, takeName(name1), codeIn.value, level);
   });
   joinBtn.disabled = true;
   codeIn.addEventListener('keydown', e => {
@@ -213,10 +225,11 @@ export const createUI: CreateUI = (h: UIHandlers): UI => {
       el('h1', 'logo', 'Toofan'),
       el('p', 'tag', 'One farm. Two teams. Pick up whatever’s closest.'),
       field('Name', name1),
-      el('div', 'field', el('span', '', 'Match size'), modes),
+      el('div', 'field', el('span', '', 'Match size'), modes.row),
       quick,
       button('ghost', 'Create private room', () => go('create')),
       el('div', 'joinrow', codeIn, joinBtn),
+      el('div', 'field', el('span', '', 'Bots'), menuLevel.row),
       button('ghost', 'Practice against bots', () => go('practice')),
       el(
         'nav',
@@ -232,7 +245,7 @@ export const createUI: CreateUI = (h: UIHandlers): UI => {
   const name2 = nameInput(),
     invCode = el('b', 'bigcode');
   const joinInvite = button('primary', 'Join match', () => {
-    h.join('code', mode, takeName(name2), code);
+    h.join('code', mode, takeName(name2), code, level);
   });
   name2.addEventListener('keydown', e => {
     if (e.key === 'Enter') joinInvite.click();
@@ -315,7 +328,8 @@ export const createUI: CreateUI = (h: UIHandlers): UI => {
   readyBtn.dataset.first = '';
   const botBox = el('input');
   botBox.type = 'checkbox';
-  botBox.addEventListener('change', () => h.bots(botBox.checked));
+  botBox.addEventListener('change', () => h.bots(botBox.checked, level));
+  const lobLevel = choice('Bot skill in this room', LEVELS, level, l => h.bots(botBox.checked, l));
   const botRow = el('label', 'check', botBox, el('i'), el('span', '', 'Fill empty spots with bots')),
     startBtn = button('primary', 'Start match', () => h.start()),
     wait = el('p', 'dim', 'Waiting for the host to start');
@@ -338,6 +352,7 @@ export const createUI: CreateUI = (h: UIHandlers): UI => {
         el('div', '', el('h2', 't1', 'Silo', heads[1]), cols[1]),
       ),
       botRow,
+      lobLevel.row,
       el(
         'footer',
         '',
@@ -660,7 +675,7 @@ export const createUI: CreateUI = (h: UIHandlers): UI => {
         show('invite');
       } else show('menu', settings.name ? quick : name1);
     },
-    lobby(c, m, players, id, bots) {
+    lobby(c, m, players, id, bots, botLevel) {
       if (invited) dropInvite();
       const fresh = screens.get('lobby')!.hidden;
       code = c;
@@ -706,6 +721,10 @@ export const createUI: CreateUI = (h: UIHandlers): UI => {
       botRow.hidden = startBtn.hidden = !host;
       wait.hidden = host;
       botBox.checked = botsOn;
+      level = botLevel;
+      lobLevel.set(level);
+      menuLevel.set(level);
+      lobLevel.row.hidden = !host || !bots;
       startBtn.disabled = !bots && [0, 1].some(t => !players.some(p => p.team === t));
       startBtn.title = startBtn.disabled ? 'Each team needs a player, or turn on bots' : '';
       if (fresh) show('lobby', host ? copy : readyBtn);

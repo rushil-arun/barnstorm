@@ -4,7 +4,7 @@ import type { Quat, V3 } from '../shared/math.ts';
 import type { GameMap, Mat } from '../shared/map.ts';
 import type { PropKind } from '../shared/props.ts';
 import type { WeaponId } from '../shared/combat.ts';
-import type { Cause, Mode, NetPlayer, Phase, PropState, RosterEntry, ShotHit } from '../shared/protocol.ts';
+import type { BotLevel, Cause, Mode, NetPlayer, Phase, PropState, RosterEntry, ShotHit } from '../shared/protocol.ts';
 
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 
@@ -155,11 +155,17 @@ export interface Settings {
   showStats: boolean;
 } // persisted in localStorage
 export interface UIHandlers {
-  join(how: 'create' | 'code' | 'quick' | 'practice', mode: Mode, name: string, code?: string): void;
+  join(
+    how: 'create' | 'code' | 'quick' | 'practice',
+    mode: Mode,
+    name: string,
+    code: string | undefined,
+    level: BotLevel,
+  ): void;
   leave(): void;
   team(t: 0 | 1): void;
   ready(r: boolean): void;
-  bots(on: boolean): void;
+  bots(on: boolean, level: BotLevel): void;
   start(): void;
   resume(): void;
   settings(s: Settings): void; // resume = user clicked to (re)capture the mouse
@@ -190,7 +196,7 @@ export interface UI {
   loading(f: number, label: string): void;
   loaded(): void;
   menu(): void;
-  lobby(code: string, mode: Mode, players: RosterEntry[], me: number, bots: boolean): void;
+  lobby(code: string, mode: Mode, players: RosterEntry[], me: number, bots: boolean, level: BotLevel): void;
   game(): void;
   paused(on: boolean): void;
   error(msg: string): void;

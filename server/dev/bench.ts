@@ -30,7 +30,7 @@ for (let g = 0; g < Number(matches); g++) {
   const watcher: Conn = { send: count, sendFast: () => {} };
   const me = r.join('watcher', watcher)!;
   // Replace the human seat with a bot, but keep its connection listening.
-  r.handle(me.id, { t: 'bots', on: true });
+  r.handle(me.id, { t: 'bots', on: true, level: 'medium' });
   r.seatBot(me.id);
   r.startMatch();
   let phase = r.phase,

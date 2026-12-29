@@ -15,6 +15,7 @@ import {
 } from '../shared/math.ts';
 import { DT } from '../shared/constants.ts';
 import { World } from '../shared/world.ts';
+import type { BotLevel } from '../shared/protocol.ts';
 import { B, type Input, eyePos } from '../shared/movement.ts';
 import { SLOTS, WEAPONS } from '../shared/combat.ts';
 import { propDef } from '../shared/props.ts';
@@ -179,9 +180,23 @@ export function route(from: number, to: number, jitter: () => number): number[] 
   return r;
 }
 const SIGHT = 28; // metres at which a quiet enemy is noticed
+/** What separates the tiers. Angles in radians, times in seconds. */
+interface Skill {
+  react: number; // from seeing someone to the first shot
+  settle: number; // aiming error at first sight, which fades while the target stays in view
+  sway: number; // error that never fades
+  turn: number; // radians per second
+  burst: number; // longest burst
+  aimAt: number; // share of the target's height
+}
+const SKILL: Record<BotLevel, Skill> = {
+  easy: { react: 1.3, settle: 0.34, sway: 0.075, turn: 4.5, burst: 0.25, aimAt: 0.6 },
+  medium: { react: 0.68, settle: 0.162, sway: 0.028, turn: 6.9, burst: 0.39, aimAt: 0.66 },
+  hard: { react: 0.36, settle: 0.07, sway: 0.01, turn: 10, burst: 0.65, aimAt: 0.74 },
+};
 export class Bot {
   seq = 0;
-  skill: number;
+  private skill = SKILL.medium;
   private path: number[] = [];
   private target: Player | null = null;
   private seen = 0;
@@ -212,11 +227,17 @@ export class Bot {
   private flee = 0; // seconds left falling back to cover
   private fled = false; // one retreat per fight
   private rand: () => number;
-  constructor(rand: () => number, skill = 0.1 + rand() * 0.5) {
+  constructor(rand: () => number, level: BotLevel) {
     this.rand = rand;
     this.nadeCd = 4 + rand() * 10;
     this.carryCd = 4 + rand() * 12;
-    this.skill = skill;
+    this.setLevel(level);
+  }
+  setLevel(level: BotLevel) {
+    // No two bots are quite alike, but a tier never overlaps the next.
+    const k = 0.85 + this.rand() * 0.3,
+      s = SKILL[level];
+    this.skill = { ...s, react: s.react * k, settle: s.settle * k, sway: s.sway * k };
   }
   reset(yaw: number) {
     this.path = [];
@@ -326,22 +347,18 @@ export class Bot {
       moveYaw: number | null = null,
       sprint = false;
     const D = t ? dist(t.move.p, m.p) : 99,
-      react = 0.8 - this.skill * 0.35;
+      react = this.skill.react;
     // ---- aiming with drifting error that tightens the longer the target stays in view
     if (t && vis) {
       if ((this.errT -= DT) <= 0) {
         this.errT = 0.22;
-        const s =
-          (0.19 - 0.08 * this.skill) / (0.6 + this.seen * 0.6) +
-          0.034 -
-          0.016 * this.skill +
-          0.02 * Math.min(1, len(t.move.v) / 7);
+        const s = this.skill.settle / (0.6 + this.seen * 0.6) + this.skill.sway + 0.02 * Math.min(1, len(t.move.v) / 7);
         this.err = [
           this.err[0] * 0.3 + (this.rand() - 0.5) * 2.4 * s,
           this.err[1] * 0.3 + (this.rand() - 0.5) * 1.5 * s,
         ];
       }
-      const c: V3 = [t.move.p[0], t.move.p[1] + t.move.h * (this.skill > 0.6 ? 0.78 : 0.66), t.move.p[2]],
+      const c: V3 = [t.move.p[0], t.move.p[1] + t.move.h * this.skill.aimAt, t.move.p[2]],
         r = sub(c, e);
       goalYaw = Math.atan2(-r[0], -r[2]) + this.err[0];
       goalPitch = Math.atan2(r[1], Math.hypot(r[0], r[2])) + this.err[1];
@@ -452,7 +469,7 @@ export class Bot {
       if (a.reload === 0 && a.ammo[a.slot] < w.mag * 0.5 && a.reserve[a.slot] > 0) press(B.RELOAD);
     }
     // ---- human turn speed
-    const rate = (5.5 + this.skill * 4) * DT,
+    const rate = this.skill.turn * DT,
       dy = wrapAngle(goalYaw - this.yaw),
       dp = goalPitch - this.pitch;
     this.yaw += clamp(dy * 0.22, -rate, rate);
@@ -485,7 +502,7 @@ export class Bot {
         if (w.auto) b |= B.FIRE;
         else press(B.FIRE);
         this.burst += DT;
-        if (this.burst > 0.3 + this.skill * 0.25) {
+        if (this.burst > this.skill.burst) {
           this.burst = 0;
           this.rest = 0.5 + this.rand() * 0.7;
         }

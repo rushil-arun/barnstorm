@@ -9,7 +9,7 @@ import { Controls } from './input.ts';
 import { Net } from './net.ts';
 import { Game } from './game.ts';
 import { Timers } from './timers.ts';
-import type { Mode, ServerMsg } from '../shared/protocol.ts';
+import type { BotLevel, Mode, ServerMsg } from '../shared/protocol.ts';
 import type { PropState } from '../shared/protocol.ts';
 import { yawQuat } from '../shared/math.ts';
 const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -22,7 +22,13 @@ const lit = new Promise<void>(ok => (lightUp = ok));
 let isLit = false,
   joining = false;
 const snd = createAudio();
-async function join(how: 'create' | 'code' | 'quick' | 'practice', mode: Mode, name: string, code?: string) {
+async function join(
+  how: 'create' | 'code' | 'quick' | 'practice',
+  mode: Mode,
+  name: string,
+  code?: string,
+  level?: BotLevel,
+) {
   snd.unlock();
   if (net) return;
   if (how === 'practice') void ctl.lock();
@@ -46,7 +52,7 @@ async function join(how: 'create' | 'code' | 'quick' | 'practice', mode: Mode, n
       joining = false;
       if (net !== n) return;
     }
-    n.send({ t: 'join', name, mode, how, code });
+    n.send({ t: 'join', name, mode, how, code, level });
   } catch (e) {
     if (net === n) {
       quit();
@@ -87,7 +93,7 @@ const ui = createUI({
   leave: quit,
   team: t => net?.send({ t: 'team', team: t }),
   ready: r => net?.send({ t: 'ready', ready: r }),
-  bots: on => net?.send({ t: 'bots', on }),
+  bots: (on, level) => net?.send({ t: 'bots', on, level }),
   start: () => net?.send({ t: 'start' }),
   resume: () => {
     snd.unlock();
