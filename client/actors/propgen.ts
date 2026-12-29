@@ -90,7 +90,11 @@ export function buildProp(kind: PropKind, A: Assets): THREE.Group {
   else if (kind === 'plank') inner = plank(A, h);
   else inner = bomb(h);
   inner.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(inner, true),
+  // Straws stick out of a hay bale. Fitting them into the box too left the bale smaller than it is solid, so it floated.
+  const box =
+      kind === 'hay'
+        ? new THREE.Box3(new THREE.Vector3(...h).negate(), new THREE.Vector3(...h))
+        : new THREE.Box3().setFromObject(inner, true),
     sz = box.getSize(new THREE.Vector3()),
     c = box.getCenter(new THREE.Vector3());
   const fit = new THREE.Group();
@@ -127,7 +131,7 @@ export function bake(g: THREE.BufferGeometry, m: THREE.Matrix4): THREE.BufferGeo
 }
 function hay(A: Assets, h: readonly number[]) {
   const R = rng(11),
-    g = new RoundedBoxGeometry(h[0] * 2 - 0.05, h[1] * 2 - 0.05, h[2] * 2 - 0.05, 6, 0.07),
+    g = new RoundedBoxGeometry(h[0] * 2, h[1] * 2, h[2] * 2, 6, 0.07),
     p = g.attributes.position;
   const bump = (x: number, y: number, z: number) =>
     Math.sin(x * 17 + z * 5) * 0.5 + Math.sin(y * 23 + x * 9) * 0.3 + Math.sin(z * 19 - y * 11) * 0.4;
@@ -160,7 +164,7 @@ function hay(A: Assets, h: readonly number[]) {
     );
     s.translate(0, L * 0.4, 0);
     s.applyQuaternion(q);
-    s.translate(a[0] * (h[0] - 0.035), a[1] * (h[1] - 0.035), a[2] * (h[2] - 0.035));
+    s.translate(a[0] * (h[0] - 0.01), a[1] * (h[1] - 0.01), a[2] * (h[2] - 0.01));
     const uv = s.attributes.uv,
       u0 = R(),
       v0 = R();
@@ -176,8 +180,8 @@ function hay(A: Assets, h: readonly number[]) {
         [-1, 1],
       ].flatMap(([a, b], i, l) => {
         const n = l[(i + 1) % 4],
-          Y = h[1] - 0.045,
-          Z = h[2] - 0.045;
+          Y = h[1] - 0.02,
+          Z = h[2] - 0.02;
         return [0.12, 0.5, 0.88].map(
           t => new THREE.Vector3(x + (t === 0.5 ? 0.006 : 0), (a + (n[0] - a) * t) * Y, (b + (n[1] - b) * t) * Z),
         );

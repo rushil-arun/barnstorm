@@ -167,6 +167,38 @@ describe('props', () => {
     go(50, { buttons: B.FWD, yaw: 0, pitch: 0.2 });
     expect(a.move.p[1]).toBeGreaterThan(1.5);
   });
+  it('putting something down sets it down instead of tossing it', () => {
+    for (const kind of ['hay', 'barrel', 'crate', 'tyre', 'bucket', 'ladder'] as const)
+      for (const [buttons, on] of [
+        [B.USE, false],
+        [B.DROP, false],
+        [B.PLACE, false],
+        [B.USE, true],
+      ] as const) {
+        const { sim, a, go } = setup();
+        for (const p of [...sim.props.values()]) sim.removeProp(p, false);
+        sim.spawn(a, OPEN, 0);
+        if (on) sim.spawnProp('crate', [OPEN[0], 0.4, OPEN[2] - 1.2], [0, 0, 0, 1]);
+        go(30);
+        const f = hold(sim, a, kind);
+        a.lastSeq = 0;
+        go(1);
+        sim.pushInputs(a, sim.tick, [{ seq: 1e6, buttons, yaw: 0, pitch: -0.15, slot: 0 }]);
+        sim.step();
+        expect(a.held).toBeNull();
+        const at = [...f.p] as V3;
+        let speed = 0;
+        for (let i = 0; i < 120; i++) {
+          sim.step();
+          speed = Math.max(speed, Math.hypot(...f.v));
+        }
+        const what = `${kind}, button ${buttons}${on ? ', onto a crate' : ''}`;
+        expect(speed, what).toBeLessThan(1);
+        expect(dist(f.p, at), what).toBeLessThan(0.1);
+        if (on && kind !== 'ladder') expect(f.p[1], what).toBeGreaterThan(0.8);
+        sim.dispose();
+      }
+  });
   it('never releases inside a wall', () => {
     const { sim, a, go } = setup();
     const z = HOUSE.z + HOUSE.l / 2;

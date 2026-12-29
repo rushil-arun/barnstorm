@@ -89,6 +89,10 @@ export interface Prop {
   thudAt: number;
 }
 const STARVE_TICKS = 12;
+/** Metres ahead and sideways to try, nearest first, when a prop cannot be set down exactly in front. */
+const NUDGES = [0, 0.15, 0.3, 0.45]
+  .flatMap(x => [0, -0.15, 0.15, -0.3, 0.3, -0.45, 0.45].map(s => [x, s] as const))
+  .sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
 const CREDIT_CAP = 15,
   REACH = 2.4,
   CAR_SAFE = new Set(['invisible']);
@@ -538,7 +542,26 @@ export class Sim {
     });
     return ok;
   }
-  release(p: Player, how: 'throw' | 'drop' | 'place') {
+  /** Where a prop comes to rest when it is lowered from `at` in this orientation, and whether it would stay there. */
+  private rest(pr: Prop, at: V3, q: Quat): { y: number; steady: boolean } {
+    const bx = makeBox(at, propDef(pr.kind).h, q),
+      axes = [bx.ax, bx.ay, bx.az].map((a, i) => scale(a, bx.h[i])),
+      tall = axes.reduce((s, a) => s + Math.abs(a[1]), 0),
+      [u, w] = [...axes].sort((a, b) => Math.abs(a[1]) - Math.abs(b[1]));
+    let top = 0,
+      middle = 0;
+    // A neighbour that only touches the rim is no support, so stay inside the outline.
+    for (const i of [-0.7, 0, 0.7])
+      for (const k of [-0.7, 0, 0.7]) {
+        const from: V3 = [at[0] + u[0] * i + w[0] * k, at[1], at[2] + u[2] * i + w[2] * k],
+          g = this.world.raycast(from, [0, -1, 0], 6, b => skipInvisible(b) || b.prop === pr.id),
+          y = g ? at[1] - g.t : 0;
+        top = Math.max(top, y);
+        if (i === 0 && k === 0) middle = y;
+      }
+    return { y: top + tall + 0.005, steady: top - middle < 0.04 };
+  }
+  release(p: Player, how: 'throw' | 'drop' | 'lower' | 'place') {
     const pr = p.held;
     if (!pr) return;
     const def = propDef(pr.kind),
@@ -551,25 +574,44 @@ export class Sim {
       q = hp.q,
       v: V3 = [m.v[0] * 0.5, 0, m.v[2] * 0.5],
       fixed = false;
-    if (how === 'place') {
+    if (how === 'place' || how === 'lower') {
       const want = 0.55 + Math.max(def.h[0], def.h[2]),
         wall = this.world.raycast(chest, flat, 1.9, b => skipInvisible(b) || b.prop >= 0);
       let yaw = p.yaw,
         d = want;
       if (wall && Math.abs(wall.n[1]) < 0.5) {
         d = Math.min(want, wall.t - def.h[2] - 0.04);
-        if (pr.kind === 'ladder') {
+        if (pr.kind === 'ladder' && how === 'place') {
           yaw = Math.atan2(wall.n[0], wall.n[2]);
           d = wall.t * Math.abs(dot(flat, wall.n)) - def.h[2] - 0.04;
         }
       }
-      const dir: V3 = pr.kind === 'ladder' && wall ? scale(norm([wall.n[0], 0, wall.n[2]]), -1) : flat,
-        at = addScaled(chest, dir, Math.max(0.42, d));
-      const g = this.world.raycast(at, [0, -1, 0], 6, b => skipInvisible(b) || b.prop === pr.id);
-      pos = [at[0], at[1] - (g?.t ?? m.h * 0.6) + def.h[1] + 0.02, at[2]];
-      q = yawQuat(yaw);
       v = [0, 0, 0];
-      fixed = pr.kind === 'ladder';
+      if (pr.kind === 'ladder' && how === 'place') {
+        const at = addScaled(chest, wall ? scale(norm([wall.n[0], 0, wall.n[2]]), -1) : flat, Math.max(0.42, d)),
+          g = this.world.raycast(at, [0, -1, 0], 6, b => skipInvisible(b) || b.prop === pr.id);
+        pos = [at[0], at[1] - (g?.t ?? m.h * 0.6) + def.h[1] + 0.02, at[2]];
+        q = yawQuat(yaw);
+        fixed = true;
+      } else {
+        // Put down, a ladder or plank lies the way it was carried. Everything else stands upright.
+        q = how === 'lower' && Math.max(...def.h) >= 1 ? heldPose(pr.kind, m, yaw, 0).q : yawQuat(yaw);
+        // Half on an edge it would tip over, so move it a little if that gives it a firm place.
+        const room = d < want ? 0 : (wall?.t ?? 1.9) - def.h[2] - 0.04 - d,
+          side: V3 = [-flat[2], 0, flat[0]],
+          at = (x: number, s: number) => {
+            const o = addScaled(addScaled(chest, flat, Math.max(0.42, d + x)), side, s);
+            return { at: o, ...this.rest(pr, o, q) };
+          };
+        let spot = at(0, 0);
+        for (const [x, s] of NUDGES) {
+          if (spot.steady) break;
+          if (x > 0 && x >= room) continue;
+          const next = at(x, s);
+          if (next.steady) spot = next;
+        }
+        pos = [spot.at[0], spot.y, spot.at[2]];
+      }
     }
     if (!fixed) {
       // never let go inside a wall: walk it back towards the chest, then try it upright, then end-on
@@ -612,7 +654,7 @@ export class Sim {
     if (fixed) this.phys.setFixed(pr.body, true);
     this.world.props.set(pr.id, makeBox(pos, def.h, q, -1, pr.id));
     this.emit({ t: 'unhold', prop: pr.id, id: p.id, how, p: pos, q, v });
-    if (pr.kind === 'bomb' && how !== 'drop' && pr.fuse === 0) this.arm(pr);
+    if (pr.kind === 'bomb' && (how === 'throw' || how === 'place') && pr.fuse === 0) this.arm(pr);
   }
   private arm(p: Prop) {
     p.fuse = PROPS.bomb.fuse!;
