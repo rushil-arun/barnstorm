@@ -92,25 +92,32 @@ export const SCENARIOS: Scenario[] = [
       await t.key('KeyW', 700);
       const to = await at();
       t.check('W walks', far(from, to) > 2, far(from, to));
-      const me = () =>
-        t.run(async () => {
-          await window.__bs.drive.wait(350);
-          const g = window.__bs.game!;
-          return { height: g.move.h, aim: g.arms.ads };
-        }, null);
+      // Waits for the state rather than a fixed time, because a slow machine runs behind. Unit tests cover the speed.
+      const reaches = (height: number, aim: number) =>
+        t.run(
+          async want => {
+            const { drive, game } = window.__bs;
+            const now = () => ({ height: game!.move.h, aim: game!.arms.ads });
+            const same = () => Math.abs(now().height - want.height) < 0.01 && now().aim === want.aim;
+            for (let i = 0; i < 60 && !same(); i++) await drive.wait(50);
+            await drive.wait(200);
+            return { ...now(), ok: same() };
+          },
+          { height, aim },
+        );
       await t.key('KeyQ', 60);
-      const low = await me();
-      t.check('Q crouches without being held', low.height < 1.5, low);
+      const low = await reaches(1.15, 0);
+      t.check('Q crouches without being held', low.ok, low);
       await t.key('KeyQ', 60);
-      const tall = await me();
-      t.check('Q again stands up', tall.height > 1.6, tall);
+      const tall = await reaches(1.8, 0);
+      t.check('Q again stands up', tall.ok, tall);
       await t.key('CapsLock', 60);
-      const aiming = await me();
-      t.check('Caps Lock opens the scope at once', aiming.aim === 1, aiming);
+      const aiming = await reaches(1.8, 1);
+      t.check('Caps Lock opens the scope and keeps it open', aiming.ok, aiming);
       await t.shot('scope');
       await t.key('CapsLock', 60);
-      const hip = await me();
-      t.check('Caps Lock again closes it', hip.aim === 0, hip);
+      const hip = await reaches(1.8, 0);
+      t.check('Caps Lock again closes it', hip.ok, hip);
       await t.key('Digit2', 60);
       await t.run(() => window.__bs.drive.wait(700), null);
       const slot = await t.run(() => window.__bs.game!.arms.slot, null);
@@ -240,7 +247,9 @@ export const SCENARIOS: Scenario[] = [
       await t.run(() => window.__bs.drive.wait(500), null);
       await t.shot('eating');
       const after = await t.run(async () => {
-        await window.__bs.drive.wait(1500);
+        const { drive, game } = window.__bs;
+        for (let i = 0; i < 100 && game!.held; i++) await drive.wait(50);
+        await drive.wait(200);
         return { hp: window.__bs.game!.hp, held: window.__bs.game!.held };
       }, null);
       t.check('R eats it and heals 20', after.held === null && after.hp === Math.min(100, hurt + 20), after);
