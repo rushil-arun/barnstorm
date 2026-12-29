@@ -65,7 +65,7 @@ const CONTROLS: [string, string][] = [
   ['E', 'Pick up, put down, or grab a zip line'],
   ['F', 'Place upright: ladders, bomb'],
   ['V', 'Kick'],
-  ['1 – 5 / wheel', 'Switch weapon'],
+  [`1 – ${SLOTS.length} / wheel`, 'Switch weapon'],
   ['Tab', 'Scoreboard'],
   ['Esc', 'Pause'],
 ];
@@ -525,8 +525,8 @@ export const createUI: CreateUI = (h: UIHandlers): UI => {
   const ammoN = el('b'),
     ammoR = el('span'),
     wName = el('div', 'wname'),
-    nadeN = el('span', 'n');
-  const slots = SLOTS.map((s, i) => el('li', '', el('em', '', String(i + 1)), icon(s), s === 'grenade' ? nadeN : null)),
+    slotN = SLOTS.map(() => el('span', 'n'));
+  const slots = SLOTS.map((s, i) => el('li', '', el('em', '', String(i + 1)), icon(s), slotN[i])),
     ammoBox = el('div', 'ammo', wName, el('div', 'count', ammoN, ammoR), el('ol', 'slots', ...slots));
   const heldName = el('span'),
     heldBar = el('i'),
@@ -757,10 +757,13 @@ export const createUI: CreateUI = (h: UIHandlers): UI => {
       }
       if (live.is('team', s.myTeam)) root.dataset.team = String(s.myTeam);
       const nade = s.weapon === 'grenade';
-      live.text(ammoN, 'ammo', nade ? s.grenades : s.ammo);
+      live.text(ammoN, 'ammo', s.ammo);
       live.text(ammoR, 'res', nade ? '' : s.reserve);
-      live.text(nadeN, 'nades', s.grenades);
-      live.cls(slots[4], 'empty', 'noNade', s.grenades <= 0);
+      SLOTS.forEach((w, i) => {
+        if (!WEAPONS[w].mag) return; // the hatchet never runs out
+        live.text(slotN[i], `left${w}`, s.left[i]);
+        live.cls(slots[i], 'empty', `none${w}`, s.left[i] <= 0);
+      });
       live.cls(ammoN, 'low', 'lowAmmo', !nade && s.ammo <= Math.ceil(WEAPONS[s.weapon].mag * 0.25));
       // crosshair: real cone size on screen
       const px =

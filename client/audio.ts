@@ -133,6 +133,14 @@ export const RECIPES: Record<Sound, Recipe> = {
     far: 20,
     make: k => gun(k, { crack: 1.25, body: 0.6, bodyF: 1150, thump: 82, tail: 0.62, mech: [0.045, 0.07] }),
   },
+  smg: {
+    dur: 0.8,
+    n: 5,
+    peak: 0.68,
+    drive: 1.9,
+    far: 18,
+    make: k => gun(k, { crack: 0.8, body: 0.8, bodyF: 820, thump: 70, tail: 0.35, mech: [0.05] }),
+  },
   hatchet: {
     dur: 0.35,
     n: 3,

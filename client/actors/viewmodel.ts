@@ -2,12 +2,12 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import type { Assets, Environment, ViewState } from '../api.ts';
-import { type WeaponId, heldPose } from '../../shared/combat.ts';
+import { SLOTS, type WeaponId, heldPose } from '../../shared/combat.ts';
 import { clamp } from '../../shared/math.ts';
 import { type PropKind, propDef } from '../../shared/props.ts';
 import { propGrip } from './grips.ts';
 import { type Grip, Rig, SIDES, type Side, grip, lerpGrip, short } from './rig.ts';
-import { type Weapon, weapon } from './weapons.ts';
+import { LONG, type Weapon, weapon } from './weapons.ts';
 
 /** Critically tunable spring; `x` chases `to`. */
 class Spring {
@@ -40,14 +40,23 @@ const HIP: Record<WeaponId, Pose> = {
   pistol: { p: [0.125, -0.14, -0.47], r: [0.05, 0.1, -0.03] },
   hatchet: { p: [0.2, -0.2, -0.45], r: [0.12, 0.75, 0.22] },
   grenade: { p: [0.2, -0.15, -0.5], r: [-0.2, 0.5, -0.14] },
+  smg: { p: [0.15, -0.13, -0.47], r: [0.05, 0.1, -0.04] },
 };
-const ADS_Z: Record<WeaponId, number> = { rifle: -0.4, shotgun: -0.22, pistol: -0.46, hatchet: -0.45, grenade: -0.43 };
+const ADS_Z: Record<WeaponId, number> = {
+  rifle: -0.4,
+  shotgun: -0.22,
+  pistol: -0.46,
+  hatchet: -0.45,
+  grenade: -0.43,
+  smg: -0.34,
+};
 const KICK: Record<WeaponId, { z: number; pitch: number; roll: number }> = {
   rifle: { z: 2.1, pitch: 3.6, roll: 1 },
   shotgun: { z: 3.6, pitch: 8, roll: 1.6 },
   pistol: { z: 1.4, pitch: 6.5, roll: 1 },
   hatchet: { z: 0, pitch: 0, roll: 0 },
   grenade: { z: 0, pitch: 0, roll: 0 },
+  smg: { z: 0.9, pitch: 1.6, roll: 0.8 },
 };
 const ease = (t: number) => t * t * (3 - 2 * t);
 /** 0→1→0 over [a,b] with smooth ramps of length r. */
@@ -61,6 +70,7 @@ const SHOULDER: Record<Side, THREE.Vector3> = {
 const ELBOW: Partial<Record<WeaponId, Partial<Record<Side, [number, number, number]>>>> = {
   shotgun: { Left: [-0.8, -0.36, 0.45] },
   pistol: { Left: [-0.5, -0.75, 0.55], Right: [0.5, -0.75, 0.55] },
+  smg: { Left: [-0.75, -0.5, 0.45] },
 };
 const m4 = new THREE.Matrix4(),
   m4b = new THREE.Matrix4(),
@@ -107,7 +117,7 @@ export class ViewModel {
 
   constructor(env: Environment, A: Assets) {
     this.env = env;
-    for (const id of ['rifle', 'shotgun', 'pistol', 'hatchet', 'grenade'] as WeaponId[]) {
+    for (const id of SLOTS) {
       const w = weapon(A, id);
       w.root.visible = false;
       w.root.traverse(o => (o.frustumCulled = false));
@@ -298,7 +308,7 @@ export class ViewModel {
       ez += 0.07 * (1 - ads);
       py -= 0.006 * (1 - ads);
     }
-    const long = w.id === 'rifle' || w.id === 'shotgun';
+    const long = LONG.has(w.id);
     if (sprint > 0.001) {
       px += sprint * (long ? -0.05 : 0.01);
       py += sprint * (long ? -0.045 : -0.05);
@@ -510,6 +520,15 @@ export class ViewModel {
         const r = grip([-0.045, 0.1, 0.07], [0.5, -0.05, -0.85], [0.5, -0.85, 0], 0.6);
         r.p.z += rack * 0.034;
         left.g = lerpGrip(lerpGrip(w.left, m, window01(t, 0.02, 0.68, 0.12)), r, window01(t, 0.64, 0.98, 0.08));
+      }
+    } else if (w.id === 'smg') {
+      const out = t < 0 ? 0 : window01(t, 0.12, 0.72, 0.18);
+      P.mag.position.set(0, -0.3 * out, 0.05 * out);
+      P.mag.visible = !(t > 0.38 && t < 0.44);
+      if (t >= 0) {
+        const m = grip([-0.03, -0.2, -0.05], [0.3, 0.6, -0.7], [0.8, 0.2, -0.6], 0.7);
+        m.p.add(P.mag.position);
+        left.g = lerpGrip(w.left, m, window01(t, 0.02, 0.9, 0.12));
       }
     } else if (w.id === 'shotgun') {
       const open = t < 0 ? 0 : window01(t, 0.06, 0.86, 0.12);

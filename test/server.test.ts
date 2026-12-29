@@ -67,6 +67,32 @@ describe('combat', () => {
     expect(hitAt(9)).toBe(true);
     expect(hitAt(0)).toBe(false);
   });
+  it('two aimed shotgun blasts kill at 12 m, and four pistol shots do', () => {
+    const { sim, a, b, go, of } = setup();
+    const damage = (slot: number, d: number, n: number) => {
+      const least: number[] = [];
+      for (let run = 0; run < 12; run++) {
+        sim.spawn(a, OPEN, 0);
+        sim.spawn(b, [OPEN[0], 0.02, OPEN[2] - d], 0);
+        const aim = { slot, yaw: 0, pitch: -Math.atan2(0.45, d) },
+          hurt = of('hurt').length;
+        go(40, { ...aim, buttons: B.ADS });
+        for (let i = 0; i < n; i++) {
+          b.hp = 100;
+          go(1, { ...aim, buttons: B.ADS | B.FIRE });
+          go(24, { ...aim, buttons: B.ADS });
+        }
+        least.push(
+          of('hurt')
+            .slice(hurt)
+            .reduce((sum, h) => sum + h.dmg, 0),
+        );
+      }
+      return Math.min(...least);
+    };
+    expect(damage(1, 12, 2)).toBeGreaterThanOrEqual(100);
+    expect(damage(2, 12, 4)).toBeGreaterThanOrEqual(100);
+  });
   it('a carried crate stops bullets and wears out', () => {
     const { sim, a, b, go, of } = setup();
     sim.spawn(a, [OPEN[0], 0.02, 0], Math.PI);

@@ -47,7 +47,7 @@ const H: HudState = {
   weapon: 'rifle',
   ammo: 9,
   reserve: 48,
-  grenades: 2,
+  left: [57, 0, 63, 0, 2, 120],
   spread: 0.028,
   ads: 0,
   reload: 0,

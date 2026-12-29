@@ -135,6 +135,29 @@ export const SCENARIOS: Scenario[] = [
         await drive.wait(2500);
         return { mag, left, after: game.arms.ammo[0] };
       }, null);
+      for (const [key, name] of [
+        ['Digit2', 'shotgun'],
+        ['Digit3', 'pistol'],
+        ['Digit6', 'smg'],
+      ] as const) {
+        await t.key(key, 60);
+        await t.run(async () => {
+          const { drive } = window.__bs;
+          drive.aim([-24, 1.2, 6]);
+          await drive.wait(500);
+          drive.hold(drive.B.ADS);
+          await drive.wait(400);
+        }, null);
+        await t.shot(`aiming-${name}`);
+        await t.run(() => window.__bs.drive.hold(0), null);
+      }
+      const burst = await t.run(async () => {
+        const { drive, game } = window.__bs;
+        const before = game!.arms.ammo[5];
+        await drive.press(drive.B.FIRE, 1000);
+        return before - game!.arms.ammo[5];
+      }, null);
+      t.check('6 fires at least 11 rounds a second while held', burst >= 11, burst);
       t.check('shots use ammunition', r.left < r.mag, r);
       t.check('reloading fills the magazine', r.after === r.mag, r);
     },

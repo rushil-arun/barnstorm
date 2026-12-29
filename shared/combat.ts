@@ -3,7 +3,7 @@ import { type Quat, type V3, add, clamp, norm, qAxis, qMul, qRot, rng, viewDir, 
 import { DT } from './constants.ts';
 import { B, type Input, type MoveState, eyePos } from './movement.ts';
 import { type PropKind, propDef } from './props.ts';
-export type WeaponId = 'rifle' | 'shotgun' | 'pistol' | 'hatchet' | 'grenade';
+export type WeaponId = 'rifle' | 'shotgun' | 'pistol' | 'hatchet' | 'grenade' | 'smg';
 export interface WeaponDef {
   name: string;
   dmg: number;
@@ -53,10 +53,10 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     reserve: 24,
     reload: 1.7,
     pellets: 10,
-    hip: 0.062,
-    ads: 0.042,
+    hip: 0.048,
+    ads: 0.034,
     range: 45,
-    falloff: [8, 24, 0.25],
+    falloff: [13, 30, 0.25],
     auto: false,
     pieceDmg: 1.3,
     push: 3,
@@ -65,7 +65,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   },
   pistol: {
     name: 'Service Pistol',
-    dmg: 24,
+    dmg: 30,
     head: 1.8,
     rate: 0.13,
     mag: 9,
@@ -73,14 +73,14 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     reload: 1.3,
     pellets: 1,
     hip: 0.016,
-    ads: 0.004,
+    ads: 0.002,
     range: 90,
-    falloff: [18, 45, 0.6],
+    falloff: [25, 60, 0.6],
     auto: false,
     pieceDmg: 0.8,
     push: 3,
     kick: 0.014,
-    zoom: 1.35,
+    zoom: 1.8,
   },
   hatchet: {
     name: 'Hatchet',
@@ -120,8 +120,27 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     kick: 0,
     zoom: 1,
   },
+  smg: {
+    name: 'Grease Gun',
+    dmg: 17,
+    head: 1.5,
+    rate: 0.08,
+    mag: 30,
+    reserve: 90,
+    reload: 2,
+    pellets: 1,
+    hip: 0.026,
+    ads: 0.009,
+    range: 90,
+    falloff: [14, 40, 0.5],
+    auto: true,
+    pieceDmg: 0.5,
+    push: 2.5,
+    kick: 0.0075,
+    zoom: 1.4,
+  },
 };
-export const SLOTS: WeaponId[] = ['rifle', 'shotgun', 'pistol', 'hatchet', 'grenade'];
+export const SLOTS: WeaponId[] = ['rifle', 'shotgun', 'pistol', 'hatchet', 'grenade', 'smg'];
 export interface ArmState {
   slot: number;
   ammo: number[];

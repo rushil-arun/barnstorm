@@ -39,6 +39,7 @@ const ICONS: Record<string, string> = {
   rifle: 'M1 9h27V7h2V4h13v3h2v2h4l13 4v7l-4 1-9-6h-7l-2 4h-4l1-4H20l-2-2H1z',
   shotgun: 'M1 7h31l3 2h5l22 5v7l-5 1-13-7h-5l-2 3h-3v-3h-7l-4-2H1z',
   pistol: 'M12 4h34l3 3v5h-3l4 10H38l-3-8h-8l-2-3H12z',
+  smg: 'M1 8h15V6h30v2h15l2 2v10h-2V10H46v2h-3l3 8h-6l-2-8h-9v11h-5V12h-8v-2H1z',
   hatchet: 'M8 2l9 1 3 3h40a2 2 0 010 5H20l-2 4-9 5C4 15 4 7 8 2z',
   grenade: 'M4 5h16v2h38a2 2 0 010 6H20v3H4a2 2 0 01-2-2V7a2 2 0 012-2z',
   prop: 'M20 2h24v20H20zM23 5v14h18V5zm2 0l16 12v2L23 6z',

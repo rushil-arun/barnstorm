@@ -202,6 +202,7 @@ export class Bot {
   private carry = 0;
   private carryCd: number;
   private slot = 0;
+  private spray = false; // carries the submachine gun up close
   private prevB = 0;
   private scan = 0;
   private lastHp = 100;
@@ -225,7 +226,8 @@ export class Bot {
     this.yaw = yaw;
     this.pitch = 0;
     this.carry = 0;
-    this.slot = this.rand() < 0.3 ? 1 : 0;
+    this.spray = this.rand() < 0.4;
+    this.slot = this.spray ? 5 : this.rand() < 0.4 ? 1 : 0;
     this.lastHp = 100;
     this.nadeCd = 6 + this.rand() * 25;
     this.hold = this.rand() * 2;
@@ -351,15 +353,17 @@ export class Bot {
       w = WEAPONS[SLOTS[a.slot]];
     if (!me.held && t && vis) {
       const want =
-        D < 9 && a.ammo[1] + a.reserve[1] > 0
-          ? 1
-          : a.ammo[0] === 0 && D < 25 && a.ammo[2] > 0
-            ? 2
-            : a.ammo[0] + a.reserve[0] > 0
-              ? 0
-              : a.ammo[2] + a.reserve[2] > 0
-                ? 2
-                : 3;
+        this.spray && D < 20 && a.ammo[5] + a.reserve[5] > 0
+          ? 5
+          : D < 9 && a.ammo[1] + a.reserve[1] > 0
+            ? 1
+            : a.ammo[0] === 0 && D < 25 && a.ammo[2] > 0
+              ? 2
+              : a.ammo[0] + a.reserve[0] > 0
+                ? 0
+                : a.ammo[2] + a.reserve[2] > 0
+                  ? 2
+                  : 3;
       const drawing = this.slot === 4 && this.nadeCd < 0; // keep the grenade out until it is thrown
       if (a.reload === 0 && a.swap === 0 && !drawing) this.slot = want;
     }

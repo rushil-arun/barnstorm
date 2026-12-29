@@ -169,7 +169,7 @@ export interface HudState {
   weapon: WeaponId;
   ammo: number;
   reserve: number;
-  grenades: number;
+  left: readonly number[]; // rounds left per slot, loaded and spare
   spread: number;
   ads: number;
   reload: number /*0..1, 0 = not*/;
