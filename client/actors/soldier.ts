@@ -9,7 +9,7 @@ import { type NetPlayer, PF } from '../../shared/protocol.ts';
 import { type Grip, Rig, SIDES, type Side, grip } from './rig.ts';
 import { propGrip } from './grips.ts';
 import { Ragdoll } from './ragdoll.ts';
-import { type Weapon, weapon } from './weapons.ts';
+import { LONG, type Weapon, weapon } from './weapons.ts';
 
 const v1 = new THREE.Vector3(),
   v2 = new THREE.Vector3(),
@@ -370,7 +370,7 @@ export class Soldier {
     const rig = this.rig,
       B = rig.bones,
       right = v2.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)).clone(),
-      long = this.cur === 'rifle' || this.cur === 'shotgun',
+      long = LONG.has(this.cur),
       blade = (1 - this.carry) * (long ? -0.42 : -0.12), // left shoulder forward
       lean = 0.62 * this.lowered * (1 - this.slide) + 0.07 * clamp(this.speed / 7, 0, 1) - 0.25 * this.slide,
       pitch = climb || zip ? 0 : n.pitch * 0.62;
@@ -432,6 +432,7 @@ export class Soldier {
     if (id === 'rifle') at.set(0.1, -0.1, -0.68);
     else if (id === 'shotgun') at.set(0.11, -0.05, -0.56);
     else if (id === 'pistol') at.set(0.05, -0.08, -0.52);
+    else if (id === 'smg') at.set(0.1, -0.08, -0.42);
     else if (id === 'hatchet') {
       const sw = this.recoil > 0 ? Math.sin(this.recoil * Math.PI) : 0;
       at.set(0.27 - 0.2 * sw, -0.2 + 0.14 * sw, -0.34 - 0.16 * sw);
@@ -440,7 +441,7 @@ export class Soldier {
       at.set(0.27, -0.18 + 0.4 * this.recoil, -0.32 - 0.1 * this.recoil);
       q.multiply(E(-0.2, 0, 0));
     }
-    const long = id === 'rifle' || id === 'shotgun';
+    const long = LONG.has(id);
     if (this.ready > 0.01 && this.carry < 0.5) {
       const r = this.ready;
       if (long) {

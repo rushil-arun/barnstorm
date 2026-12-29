@@ -3,7 +3,7 @@ import { type Quat, type V3, add, clamp, norm, qAxis, qMul, qRot, rng, viewDir, 
 import { DT } from './constants.ts';
 import { B, type Input, type MoveState, eyePos } from './movement.ts';
 import { type PropKind, propDef } from './props.ts';
-export type WeaponId = 'rifle' | 'shotgun' | 'pistol' | 'hatchet' | 'grenade';
+export type WeaponId = 'rifle' | 'shotgun' | 'pistol' | 'hatchet' | 'grenade' | 'smg';
 export interface WeaponDef {
   name: string;
   dmg: number;
@@ -120,8 +120,27 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     kick: 0,
     zoom: 1,
   },
+  smg: {
+    name: 'Grease Gun',
+    dmg: 17,
+    head: 1.5,
+    rate: 0.08,
+    mag: 30,
+    reserve: 90,
+    reload: 2,
+    pellets: 1,
+    hip: 0.026,
+    ads: 0.009,
+    range: 90,
+    falloff: [14, 40, 0.5],
+    auto: true,
+    pieceDmg: 0.5,
+    push: 2.5,
+    kick: 0.0075,
+    zoom: 1.4,
+  },
 };
-export const SLOTS: WeaponId[] = ['rifle', 'shotgun', 'pistol', 'hatchet', 'grenade'];
+export const SLOTS: WeaponId[] = ['rifle', 'shotgun', 'pistol', 'hatchet', 'grenade', 'smg'];
 export interface ArmState {
   slot: number;
   ammo: number[];

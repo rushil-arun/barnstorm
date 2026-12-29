@@ -3,7 +3,7 @@
  *  - compact binary, unreliable+unordered over a WebRTC data channel (falls back to the same WebSocket): inputs and snapshots */
 import type { Quat, V3 } from './math.ts';
 import type { MoveState, Input } from './movement.ts';
-import { type ArmState, newArms, type WeaponId } from './combat.ts';
+import { type ArmState, newArms, SLOTS, type WeaponId } from './combat.ts';
 import { newMove } from './movement.ts';
 import { PROP_KINDS, type PropKind } from './props.ts';
 
@@ -220,7 +220,7 @@ export function encodeSnapshot(s: Snapshot): Uint8Array {
     w.u8(m.zip + 1);
     w.u16(m.prev);
     w.u8(a.slot);
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < SLOTS.length; i++) {
       w.u8(a.ammo[i]);
       w.u8(a.reserve[i]);
     }
@@ -274,7 +274,7 @@ export function decodeSnapshot(b: Uint8Array | ArrayBuffer): Snapshot {
     move.zip = r.u8() - 1;
     move.prev = r.u16();
     arms.slot = r.u8();
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < SLOTS.length; i++) {
       arms.ammo[i] = r.u8();
       arms.reserve[i] = r.u8();
     }

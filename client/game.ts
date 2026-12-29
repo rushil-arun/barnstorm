@@ -834,7 +834,7 @@ export class Game {
       weapon: SLOTS[this.arms.slot],
       ammo: this.arms.ammo[this.arms.slot],
       reserve: this.arms.reserve[this.arms.slot],
-      grenades: this.arms.ammo[4],
+      left: this.arms.ammo.map((n, i) => n + this.arms.reserve[i]),
       spread:
         (w.hip + (w.ads - w.hip) * this.arms.ads) * (1 + (this.move.grounded ? 0.5 * moving : 1.4)) +
         this.arms.bloom * 0.012,

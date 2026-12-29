@@ -223,7 +223,7 @@ export async function play(r: THREE.WebGLRenderer, A: Assets, q: URLSearchParams
         os.forEach((o, i) => list.push(mk(i + 2, { p: [(i - (os.length - 1) / 2) * 1.25, 0, 0], yaw, ...o })));
       const G = PF.ALIVE | PF.GROUND,
         dir = (a: number, s: number): V3 => [-Math.sin(yaw + a) * s, 0, -Math.cos(yaw + a) * s];
-      if (set === 'idle') row([0, 1, 2, 3, 4].map(slot => ({ slot })));
+      if (set === 'idle') row(SLOTS.map((_, slot) => slot).map(slot => ({ slot })));
       if (set === 'move')
         row([
           { v: dir(0, 5) },

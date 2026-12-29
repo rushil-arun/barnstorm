@@ -1,4 +1,5 @@
 /** Keyboard + mouse. Mouse deltas are applied to the view immediately, never waiting for a tick. */
+import { SLOTS } from '../shared/combat.ts';
 import { B } from '../shared/movement.ts';
 import { clamp } from '../shared/math.ts';
 import type { Settings } from './api.ts';
@@ -23,6 +24,8 @@ const KEYS: Record<string, number> = {
   KeyF: B.PLACE,
   KeyV: B.KICK,
 };
+/** The weapon slot that a number key selects, or -1. */
+const slotOf = (code: string) => (code.startsWith('Digit') && +code[5] <= SLOTS.length ? +code[5] - 1 : -1);
 /** Whether this key event is a press. A Mac reports Caps Lock switching on as `keydown` and off as `keyup`, once per press. */
 export const isPress = (e: Pick<KeyboardEvent, 'type' | 'code' | 'repeat'>, mac: boolean) =>
   e.code === 'CapsLock' && mac ? true : e.type === 'keydown' && !e.repeat;
@@ -34,7 +37,7 @@ export class Sticky {
     if (code === 'KeyQ') this.crouch = !this.crouch;
     else if (code === 'CapsLock') this.aim = !this.aim;
     // Nobody wants the scope back after running, or on the next weapon.
-    else if (/^(Shift|Digit[1-5]$)/.test(code)) this.aim = false;
+    else if (code.startsWith('Shift') || slotOf(code) >= 0) this.aim = false;
   }
   clear() {
     this.crouch = this.aim = false;
@@ -70,7 +73,7 @@ export class Controls {
       if (!this.active) return;
       if (e.code === 'Escape' && this.free) return this.release(); // with a real lock, the browser handles Esc
       if (e.code === 'Tab') this.tab = true;
-      if (/^Digit[1-5]$/.test(e.code)) this.slot = +e.code[5] - 1;
+      if (slotOf(e.code) >= 0) this.slot = slotOf(e.code);
       if (isPress(e, MAC)) this.sticky.press(e.code);
       if (KEYS[e.code] || e.code === 'Tab') e.preventDefault();
       if (!e.repeat && KEYS[e.code]) {
@@ -104,7 +107,7 @@ export class Controls {
         if (t - this.lastWheel < 90 || Math.abs(e.deltaY) < 3) return;
         this.lastWheel = t;
         this.sticky.aim = false;
-        this.slot = (this.slot + (e.deltaY > 0 ? 1 : 4)) % 5;
+        this.slot = (this.slot + (e.deltaY > 0 ? 1 : SLOTS.length - 1)) % SLOTS.length;
       },
       { passive: true },
     );

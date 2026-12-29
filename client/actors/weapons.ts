@@ -1,6 +1,7 @@
 /** Weapon models in "gun space": barrel along -Z, y up, metres. Shared by the first-person view and other players. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { Assets } from '../api.ts';
 import type { WeaponId } from '../../shared/combat.ts';
 import { bake, boxUV, flat, paint, pbr } from './propgen.ts';
@@ -16,6 +17,8 @@ export interface Weapon {
   sight: THREE.Vector3; // point that sits on the optical axis when aiming
   eject: THREE.Vector3;
 }
+/** Held with the stock at the shoulder. */
+export const LONG: ReadonlySet<WeaponId> = new Set<WeaponId>(['rifle', 'shotgun', 'smg']);
 const cache = new WeakMap<Assets, Map<WeaponId, Weapon>>();
 export function weapon(A: Assets, id: WeaponId): Weapon {
   let all = cache.get(A);
@@ -178,36 +181,44 @@ function grenade(A: Assets): Weapon {
     eject: new THREE.Vector3(),
   };
 }
+/** A solid from a side profile given as (z, y) points, `width` across. */
+const extrude = (pts: [number, number][], width: number, bevel: number, smooth = true) => {
+  // profile in (z, y); extruded across x
+  const s = new THREE.Shape();
+  if (smooth)
+    s.setFromPoints(
+      new THREE.CatmullRomCurve3(
+        pts.map(([z, y]) => new THREE.Vector3(z, y, 0)),
+        true,
+        'catmullrom',
+        0.35,
+      )
+        .getPoints(90)
+        .map(p => new THREE.Vector2(p.x, p.y)),
+    );
+  else s.setFromPoints(pts.map(([z, y]) => new THREE.Vector2(z, y)));
+  const g = new THREE.ExtrudeGeometry(s, {
+    depth: width - 2 * bevel,
+    bevelEnabled: true,
+    bevelThickness: bevel,
+    bevelSize: bevel * 0.8,
+    bevelOffset: -bevel * 0.8,
+    bevelSegments: 6,
+    curveSegments: 4,
+  });
+  g.rotateY(-Math.PI / 2); // extrusion becomes -x, z stays along the gun
+  g.translate(width / 2 - bevel, 0, 0);
+  return smoothNormals(g);
+};
+/** A tube along the barrel, from z0 to z1. */
+const tube = (r: number, z0: number, z1: number, x: number, y: number, r2 = r, open = false) => {
+  const g = new THREE.CylinderGeometry(r2, r, z1 - z0, 28, 1, open);
+  g.rotateX(Math.PI / 2);
+  g.translate(x, y, (z0 + z1) / 2);
+  return g;
+};
 /** Side-by-side coach gun, modelled here: walnut furniture, blued tubes, brass bead, exposed hammers. */
 function shotgun(A: Assets): Weapon {
-  const extrude = (pts: [number, number][], width: number, bevel: number, smooth = true) => {
-    // profile in (z, y); extruded across x
-    const s = new THREE.Shape();
-    if (smooth)
-      s.setFromPoints(
-        new THREE.CatmullRomCurve3(
-          pts.map(([z, y]) => new THREE.Vector3(z, y, 0)),
-          true,
-          'catmullrom',
-          0.35,
-        )
-          .getPoints(90)
-          .map(p => new THREE.Vector2(p.x, p.y)),
-      );
-    else s.setFromPoints(pts.map(([z, y]) => new THREE.Vector2(z, y)));
-    const g = new THREE.ExtrudeGeometry(s, {
-      depth: width - 2 * bevel,
-      bevelEnabled: true,
-      bevelThickness: bevel,
-      bevelSize: bevel * 0.8,
-      bevelOffset: -bevel * 0.8,
-      bevelSegments: 6,
-      curveSegments: 4,
-    });
-    g.rotateY(-Math.PI / 2); // extrusion becomes -x, z stays along the gun
-    g.translate(width / 2 - bevel, 0, 0);
-    return smoothNormals(g);
-  };
   const wood = pbr(A.tex('brown_planks_03'), { color: '#a4623a', metalness: 0, roughness: 0.62 });
   wood.normalScale.set(0.35, 0.35);
   const metal = steel({ vertexColors: true, roughness: 0.36 });
@@ -260,12 +271,6 @@ function shotgun(A: Assets): Weapon {
     const n = g.index ? g.toNonIndexed() : g;
     n.deleteAttribute('uv');
     l.push(paint(n, c));
-  };
-  const tube = (r: number, z0: number, z1: number, x: number, y: number, r2 = r, open = false) => {
-    const g = new THREE.CylinderGeometry(r2, r, z1 - z0, 28, 1, open);
-    g.rotateX(Math.PI / 2);
-    g.translate(x, y, (z0 + z1) / 2);
-    return g;
   };
   add(
     iron,
@@ -385,6 +390,112 @@ function shotgun(A: Assets): Weapon {
     eject: new THREE.Vector3(0, 0.02, -0.03),
   };
 }
+/** M3 submachine gun: a stamped tube with a stick magazine, a wire stock and hardly any sights. */
+function smg(): Weapon {
+  const parkerised = steel({ color: '#ffffff', vertexColors: true, metalness: 0.8, roughness: 0.52 }),
+    body: THREE.BufferGeometry[] = [],
+    magazine: THREE.BufferGeometry[] = [];
+  const add = (l: THREE.BufferGeometry[], g: THREE.BufferGeometry, c: string) => {
+    const n = g.index ? g.toNonIndexed() : g;
+    n.deleteAttribute('uv');
+    l.push(paint(n, c));
+  };
+  const box = (w: number, h: number, d: number, x: number, y: number, z: number, r = 0.003) => {
+    const g = new RoundedBoxGeometry(w, h, d, 3, r);
+    g.translate(x, y, z);
+    return g;
+  };
+  const wire = (pts: [number, number, number][], r: number) =>
+    new THREE.TubeGeometry(
+      new THREE.CatmullRomCurve3(
+        pts.map(p => new THREE.Vector3(...p)),
+        false,
+        'catmullrom',
+        0.12,
+      ),
+      90,
+      r,
+      10,
+    );
+  const GREY = '#6d7072',
+    DARK = '#45484b';
+  add(body, tube(0.0235, -0.15, 0.125, 0, 0), GREY);
+  add(body, tube(0.0245, 0.118, 0.132, 0, 0, 0.0215), DARK); // rear cap
+  add(body, tube(0.0205, 0.132, 0.137, 0, 0, 0.014), GREY);
+  add(body, tube(0.0075, 0.137, 0.141, 0, 0, 0.0065), DARK);
+  add(body, tube(0.0252, -0.165, -0.14, 0, 0, 0.0252), DARK); // barrel nut
+  add(body, tube(0.0165, -0.182, -0.165, 0, 0, 0.0252), DARK);
+  add(body, tube(0.0088, -0.36, -0.17, 0, 0), DARK);
+  add(body, tube(0.0056, -0.3605, -0.33, 0, 0, 0.0056, true), '#080808');
+  add(body, tube(0.0058, -0.3602, -0.36, 0, 0), '#020202');
+  add(body, box(0.0036, 0.011, 0.075, 0, 0.0245, -0.03, 0.0015), GREY); // seam where the two stampings are welded
+  add(body, box(0.03, 0.006, 0.082, 0.004, 0.0225, -0.055), DARK); // ejection cover
+  add(body, box(0.004, 0.012, 0.014, 0.02, 0.0255, -0.018, 0.0015), DARK); // its latch
+  add(body, box(0.036, 0.05, 0.056, 0, -0.033, -0.082, 0.004), GREY); // magazine well
+  add(body, box(0.03, 0.022, 0.12, 0, -0.026, 0.005, 0.005), GREY); // trigger housing
+  add(
+    body,
+    extrude(
+      [
+        [0.038, -0.028],
+        [0.086, -0.028],
+        [0.108, -0.128],
+        [0.104, -0.136],
+        [0.066, -0.136],
+        [0.056, -0.09],
+      ],
+      0.029,
+      0.008,
+    ),
+    '#5b5e60',
+  );
+  add(body, wire([[0, -0.034, -0.02], [0, -0.066, -0.014], [0, -0.071, 0.02], [0, -0.066, 0.05]], 0.0028), DARK); // prettier-ignore
+  add(body, extrude([[0.008, -0.034], [0.016, -0.034], [0.013, -0.05], [0.005, -0.06], [0.006, -0.048]], 0.006, 0.0015), '#8b8d8e'); // prettier-ignore
+  // One bent wire: in at the left of the receiver, round the shoulder, out at the right.
+  add(
+    body,
+    wire(
+      [
+        [-0.0255, -0.004, 0.02],
+        [-0.0255, -0.004, 0.13],
+        [-0.0255, -0.012, 0.31],
+        [-0.024, -0.03, 0.335],
+        [-0.022, -0.135, 0.345],
+        [0, -0.15, 0.345],
+        [0.022, -0.135, 0.345],
+        [0.024, -0.03, 0.335],
+        [0.0255, -0.012, 0.31],
+        [0.0255, -0.004, 0.13],
+        [0.0255, -0.004, 0.02],
+      ],
+      0.0038,
+    ),
+    '#7b7e80',
+  );
+  // Rear peep and front blade line up at y = 0.043.
+  add(body, box(0.0045, 0.02, 0.003, -0.0068, 0.0385, 0.1, 0.0012), DARK);
+  add(body, box(0.0045, 0.02, 0.003, 0.0068, 0.0385, 0.1, 0.0012), DARK);
+  add(body, box(0.018, 0.012, 0.004, 0, 0.0265, 0.1, 0.0012), DARK);
+  add(body, box(0.0026, 0.019, 0.01, 0, 0.0335, -0.152, 0.001), DARK);
+  add(magazine, box(0.024, 0.215, 0.036, 0, -0.145, -0.082, 0.004), '#4b4e51');
+  for (const y of [-0.09, -0.15, -0.21]) add(magazine, box(0.0255, 0.004, 0.0375, 0, y, -0.082, 0.0015), '#3c3f42');
+  add(magazine, box(0.027, 0.007, 0.04, 0, -0.252, -0.082, 0.002), '#3c3f42');
+  const root = new THREE.Group(),
+    mag = new THREE.Group();
+  mag.name = 'mag';
+  mag.add(mesh(mergeGeometries(magazine)!, parkerised));
+  root.add(mesh(mergeGeometries(body)!, parkerised), mag);
+  return {
+    id: 'smg',
+    root,
+    parts: { mag },
+    right: grip([0.024, -0.064, 0.09], [-0.14, -0.05, -1], [-1, 0, 0.1], 0.86, 0.78),
+    left: grip([-0.045, -0.095, -0.06], [0.42, 0.05, -0.9], [1, 0.1, 0.3], 0.75),
+    muzzle: new THREE.Vector3(0, 0, -0.37),
+    sight: new THREE.Vector3(0, 0.044, 0),
+    eject: new THREE.Vector3(0.01, 0.03, -0.055),
+  };
+}
 /** Average normals of touching faces unless they meet at a sharp angle. */
 export function smoothNormals(g0: THREE.BufferGeometry, cos = 0.62) {
   const g = flat([g0]),
@@ -418,4 +529,4 @@ export function smoothNormals(g0: THREE.BufferGeometry, cos = 0.62) {
   g.setAttribute('normal', new THREE.BufferAttribute(n, 3));
   return g;
 }
-const BUILD: Record<WeaponId, (A: Assets) => Weapon> = { rifle, shotgun, pistol, hatchet, grenade };
+const BUILD: Record<WeaponId, (A: Assets) => Weapon> = { rifle, shotgun, pistol, hatchet, grenade, smg };
