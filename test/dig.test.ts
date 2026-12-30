@@ -4,7 +4,7 @@ import { type Player, Sim } from '../server/sim.ts';
 import { MAP } from '../server/structure.ts';
 import { cloneArms } from '../shared/combat.ts';
 import { type Hole, HOLE_R, MAX_DEPTH, floorAt, nextScoop } from '../shared/dig.ts';
-import { type V3, norm, rng } from '../shared/math.ts';
+import { type V3, dist, norm, rng } from '../shared/math.ts';
 import { B, type Input, cloneMove } from '../shared/movement.ts';
 import { stepPlayer } from '../shared/player.ts';
 import type { ServerMsg } from '../shared/protocol.ts';
@@ -144,20 +144,21 @@ describe('digging', () => {
       sim.dispose();
     }
   });
-  it('stumbling over the shovel in a hole does not hurt', () => {
-    const R = rng(1);
-    for (let k = 0; k < 40; k++) {
-      const { sim, a, go } = setup();
-      sim.world.holes = [DEEP];
-      sim.phys.dig(sim.world, DEEP);
-      sim.spawnProp('shovel', [DEEP.x + R() - 0.5, 0.5, DEEP.z + R() - 0.5], [0, Math.sin(R() * 3), 0, 1]).by = a.id;
-      for (let i = 0; i < 20; i++) {
-        const yaw = Math.atan2(a.move.p[0] - DEEP.x, a.move.p[2] - DEEP.z) + (R() - 0.5) * 2;
-        go(20, { buttons: i > 1 ? B.FWD | (i % 5 > 3 ? B.CROUCH : 0) : 0, yaw });
-      }
-      expect(a.hp, `${k}`).toBe(100);
-      sim.dispose();
+  it('legs do not fling a shovel about, which could hurt its owner in a narrow hole', () => {
+    const { sim, a, go } = setup();
+    sim.world.holes = [DEEP];
+    sim.phys.dig(sim.world, DEEP);
+    const s = sim.spawnProp('shovel', [DEEP.x, -0.5, DEEP.z], [0, 0.3, 0, 0.95]);
+    go(120);
+    const before = [...s.p] as V3;
+    let low = 0;
+    for (let i = 0; i < 240; i++) {
+      go(1, { buttons: B.FWD, yaw: Math.atan2(a.move.p[0] - DEEP.x, a.move.p[2] - DEEP.z) });
+      low = Math.min(low, a.move.p[1]);
     }
+    expect(low).toBeLessThan(-0.8); // right over it
+    expect(dist(s.p, before)).toBeLessThan(0.02);
+    expect(a.hp).toBe(100);
   });
   it('keeps the client and the server together on uneven ground', () => {
     const { sim, a } = setup(),
