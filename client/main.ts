@@ -7,6 +7,7 @@ import { createAudio } from './audio.ts';
 import { createUI } from './ui/index.ts';
 import { Controls } from './input.ts';
 import { justUpdated, reloadIfOld } from './fresh.ts';
+import { AIM_KEY } from './platform.ts';
 import { Net } from './net.ts';
 import { Game } from './game.ts';
 import { Timers } from './timers.ts';
@@ -113,6 +114,7 @@ const ctl = new Controls(canvas, ui.settings);
 ctl.onLock = on => {
   if (game && game.phase !== 'lobby') ui.paused(!on && game.phase !== 'matchEnd');
 };
+ctl.onMacCaps = () => ui.error(`Hold ${AIM_KEY} to aim.`);
 canvas.addEventListener('click', () => {
   if (game && game.phase !== 'lobby' && !ctl.active) void ctl.lock();
 });
