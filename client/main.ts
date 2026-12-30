@@ -6,6 +6,7 @@ import { createActors } from './actors/index.ts';
 import { createAudio } from './audio.ts';
 import { createUI } from './ui/index.ts';
 import { Controls } from './input.ts';
+import { justUpdated, reloadIfOld } from './fresh.ts';
 import { Net } from './net.ts';
 import { Game } from './game.ts';
 import { Timers } from './timers.ts';
@@ -46,6 +47,8 @@ async function join(
   }));
   try {
     await n.ready;
+    // Asked on every join, once connected: the server cannot change any more without closing this connection.
+    if ((await reloadIfOld()) || net !== n) return;
     if (!isLit) {
       joining = true;
       await lit;
@@ -148,6 +151,7 @@ performance.mark('bs:menu');
 canvas.style.opacity = '0';
 ui.loaded();
 ui.menu();
+if (justUpdated()) ui.error('Toofan was updated just now. This is the new version.');
 await env.warm(f => {
   if (joining && net) ui.loading(f, 'Lighting the lanterns');
 });

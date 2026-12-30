@@ -67,7 +67,7 @@ const CONTROLS: [string, string][] = [
   ['Right click', 'Aim while held'],
   ['Caps Lock', 'Aim and stop aiming, without a mouse'],
   ['R', 'Reload, eat food or open an ammo tin'],
-  ['E', 'Pick up, put down, or grab a zip line'],
+  ['E', 'Pick up, drop, or grab a zip line'],
   ['F', 'Place upright: ladders, bomb'],
   ['V', 'Kick'],
   [`1 – ${SLOTS.length} / wheel`, 'Switch weapon'],
@@ -79,9 +79,9 @@ function heldHelp(kind: PropKind, using: boolean, useful: boolean): string {
   const use = propDef(kind).use,
     food = kind !== 'ammo';
   if (using) return food ? (kind === 'milk' ? 'Drinking' : 'Eating') : 'Taking ammo';
-  const rest = 'Click to throw   E to put down';
-  if (kind === 'bomb') return 'Click to arm and throw   F to plant   E to put down';
-  if (!use) return `Click to throw   F to ${kind === 'ladder' ? 'stand it up' : 'place'}   E to put down`;
+  const rest = 'Click to throw   E to drop';
+  if (kind === 'bomb') return 'Click to arm and throw   F to plant   E to drop';
+  if (!use) return `Click to throw   F to ${kind === 'ladder' ? 'stand it up' : 'place'}   E to drop`;
   if (!useful) return `${food ? 'You are not hurt' : 'Your ammo is full'}   ${rest}`;
   return `R to ${food ? (kind === 'milk' ? 'drink' : 'eat') : 'take ammo'}   ${rest}`;
 }
