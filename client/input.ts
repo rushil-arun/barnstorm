@@ -3,8 +3,8 @@ import { SLOTS } from '../shared/combat.ts';
 import { B } from '../shared/movement.ts';
 import { clamp } from '../shared/math.ts';
 import type { Settings } from './api.ts';
+import { MAC } from './platform.ts';
 import { Timers } from './timers.ts';
-const MAC = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform);
 const KEYS: Record<string, number> = {
   KeyW: B.FWD,
   ArrowUp: B.FWD,
@@ -23,29 +23,11 @@ const KEYS: Record<string, number> = {
   KeyE: B.USE,
   KeyF: B.PLACE,
   KeyV: B.KICK,
+  AltLeft: B.ADS,
+  ...(MAC ? {} : { CapsLock: B.ADS }),
 };
 /** The weapon slot that a number key selects, or -1. */
 const slotOf = (code: string) => (code.startsWith('Digit') && +code[5] <= SLOTS.length ? +code[5] - 1 : -1);
-/** Whether this key event is a press. A Mac reports Caps Lock switching on as `keydown` and off as `keyup`, once per press. */
-export const isPress = (e: Pick<KeyboardEvent, 'type' | 'code' | 'repeat'>, mac: boolean) =>
-  e.code === 'CapsLock' && mac ? true : e.type === 'keydown' && !e.repeat;
-/** Keys that stay on until pressed again. Holding is no option for Caps Lock: a Mac never says when it is let go. */
-export class Sticky {
-  crouch = false;
-  aim = false;
-  press(code: string) {
-    if (code === 'KeyQ') this.crouch = !this.crouch;
-    else if (code === 'CapsLock') this.aim = !this.aim;
-    // Nobody wants the scope back after running, or on the next weapon.
-    else if (code.startsWith('Shift') || slotOf(code) >= 0) this.aim = false;
-  }
-  clear() {
-    this.crouch = this.aim = false;
-  }
-  get buttons() {
-    return (this.crouch ? B.CROUCH : 0) | (this.aim ? B.ADS : 0);
-  }
-}
 export class Controls {
   yaw = 0;
   pitch = 0;
@@ -57,7 +39,10 @@ export class Controls {
   dy = 0;
   settings: Settings;
   onLock: (on: boolean) => void = () => {};
-  readonly sticky = new Sticky();
+  /** Caps Lock was pressed on a Mac, where it cannot aim. */
+  onMacCaps: () => void = () => {};
+  /** Q stays on until it is pressed again. */
+  crouch = false;
   private held = new Set<string>();
   private mouse = 0;
   private tapped = 0;
@@ -74,7 +59,8 @@ export class Controls {
       if (e.code === 'Escape' && this.free) return this.release(); // with a real lock, the browser handles Esc
       if (e.code === 'Tab') this.tab = true;
       if (slotOf(e.code) >= 0) this.slot = slotOf(e.code);
-      if (isPress(e, MAC)) this.sticky.press(e.code);
+      if (MAC && e.code === 'CapsLock') this.onMacCaps();
+      if (!e.repeat && e.code === 'KeyQ') this.crouch = !this.crouch;
       if (KEYS[e.code] || e.code === 'Tab') e.preventDefault();
       if (!e.repeat && KEYS[e.code]) {
         this.held.add(e.code);
@@ -83,13 +69,12 @@ export class Controls {
     });
     addEventListener('keyup', e => {
       this.held.delete(e.code);
-      if (this.active && isPress(e, MAC)) this.sticky.press(e.code);
+      if (this.active && e.code === 'AltLeft') e.preventDefault(); // on Windows this would open the browser's menu
       if (e.code === 'Tab') this.tab = false;
     });
     addEventListener('mousedown', e => {
       if (!this.active) return;
       const b = e.button === 0 ? B.FIRE : e.button === 2 ? B.ADS : 0;
-      if (b === B.ADS) this.sticky.aim = false;
       this.mouse |= b;
       this.tapped |= b;
     });
@@ -106,7 +91,6 @@ export class Controls {
         const t = performance.now();
         if (t - this.lastWheel < 90 || Math.abs(e.deltaY) < 3) return;
         this.lastWheel = t;
-        this.sticky.aim = false;
         this.slot = (this.slot + (e.deltaY > 0 ? 1 : SLOTS.length - 1)) % SLOTS.length;
       },
       { passive: true },
@@ -179,14 +163,14 @@ export class Controls {
   }
   clear() {
     this.held.clear();
-    this.sticky.clear();
+    this.crouch = false;
     this.mouse = 0;
     this.tapped = 0;
     this.tab = false;
   }
   /** Buttons for one tick. A tap shorter than a tick still registers. */
   sample() {
-    let b = this.mouse | this.tapped | this.sticky.buttons;
+    let b = this.mouse | this.tapped | (this.crouch ? B.CROUCH : 0);
     for (const k of this.held) b |= KEYS[k];
     this.tapped = 0;
     return b;

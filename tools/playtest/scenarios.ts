@@ -111,13 +111,13 @@ export const SCENARIOS: Scenario[] = [
       await t.key('KeyQ', 60);
       const tall = await reaches(1.8, 0);
       t.check('Q again stands up', tall.ok, tall);
-      await t.key('CapsLock', 60);
+      const key = t.key('AltLeft', 6000);
       const aiming = await reaches(1.8, 1);
-      t.check('Caps Lock opens the scope and keeps it open', aiming.ok, aiming);
       await t.shot('scope');
-      await t.key('CapsLock', 60);
+      await key;
+      t.check('Left Alt or Option opens the scope while held', aiming.ok, aiming);
       const hip = await reaches(1.8, 0);
-      t.check('Caps Lock again closes it', hip.ok, hip);
+      t.check('letting go closes it', hip.ok, hip);
       await t.key('Digit2', 60);
       await t.run(() => window.__bs.drive.wait(700), null);
       const slot = await t.run(() => window.__bs.game!.arms.slot, null);
