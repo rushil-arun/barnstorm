@@ -77,6 +77,7 @@ const m4 = new THREE.Matrix4(),
   v1 = new THREE.Vector3(),
   v2 = new THREE.Vector3(),
   q1 = new THREE.Quaternion(),
+  q2 = new THREE.Quaternion(),
   one = new THREE.Vector3(1, 1, 1),
   held = new THREE.Object3D();
 const inView = (k: PropKind) => propDef(k).h[0] <= 0.42 && propDef(k).h[1] <= 0.3;
@@ -231,6 +232,7 @@ export class ViewModel {
       -near - z - (this.thrown < 0.3 ? window01(this.thrown / 0.3, 0, 1, 0.45) * 0.3 : 0),
     );
     this.handQ.setFromAxisAngle(X, 0.1);
+    if (kind === 'shovel') return this.digging(s.using, x, y);
     if (s.using > 0) {
       // Up to the mouth, just below the picture's centre, with a small dip for every bite.
       const t = ease(clamp(s.using / 0.18, 0, 1)),
@@ -239,6 +241,17 @@ export class ViewModel {
       this.handP.z += t * (0.1 + 0.03 * bite);
       this.handQ.setFromAxisAngle(X, 0.1 + 0.5 * t + 0.15 * bite);
     }
+  }
+  /** Carried across the body with the blade ahead; a scoop is a thrust, a heave on the handle and a toss to the side. */
+  private digging(using: number, x: number, y: number) {
+    const push = window01(using, 0.02, 0.5, 0.2),
+      heave = window01(using, 0.36, 0.86, 0.2),
+      toss = window01(using, 0.6, 1, 0.18);
+    this.handP.set(0.06 + x + toss * 0.1, -0.27 + y - push * 0.16 + heave * 0.05, -0.62 - push * 0.26);
+    this.handQ
+      .setFromAxisAngle(Y, 0.42 - 0.3 * push - toss * 0.55)
+      .multiply(q2.setFromAxisAngle(X, 0.12 - push * 0.42 + heave * 0.42))
+      .multiply(q2.setFromAxisAngle(Z, 0.12 - toss * 1.1));
   }
   /** Moves a prop from its simulated pose towards the hands. */
   inHand(o: THREE.Object3D) {
@@ -435,7 +448,7 @@ export class ViewModel {
       out = {} as Record<Side, Grip>;
     for (const side of SIDES) {
       const at = propGrip(kind, side);
-      if (inView(kind) && !oneHanded(kind)) at.p.y += propDef(kind).h[1] * 0.75 * ease(this.lift); // up to where they show
+      if (inView(kind) && !oneHanded(kind) && kind !== 'shovel') at.p.y += propDef(kind).h[1] * 0.75 * ease(this.lift); // up to where they show
       const g = this.gripWorld(at, m4);
       g.p.x *= k;
       g.p.y *= k;
@@ -635,7 +648,8 @@ function trolley() {
 }
 const Y = new THREE.Vector3(0, 1, 0),
   IDENTITY = new THREE.Matrix4(),
-  X = new THREE.Vector3(1, 0, 0);
+  X = new THREE.Vector3(1, 0, 0),
+  Z = new THREE.Vector3(0, 0, 1);
 /** Copy of a skinned geometry that keeps triangles held at least `min` by `keep` bones and otherwise only by `also` bones. */
 export function onlyBones(
   skin: THREE.SkinnedMesh,

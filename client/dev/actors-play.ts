@@ -54,6 +54,7 @@ export async function play(r: THREE.WebGLRenderer, A: Assets, q: URLSearchParams
       resetPieces: none,
       damageDecal: none,
       scorch: none,
+      dig: () => undefined,
       setQuality: none,
       resize: none,
       render: none,

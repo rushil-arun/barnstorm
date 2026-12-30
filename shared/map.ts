@@ -541,6 +541,10 @@ export function buildMap(): GameMap {
       ['ammo', -12.7, 3.3, -8, 0.4],
       ['ammo', 19.1, 3.2, -9.6, 1.2],
       ['ammo', 14.3, 0.94, 17.2, 0.2],
+      // One shovel on the way out of each spawn, one in the middle.
+      ['shovel', -20, 0.66, 17, 0.3],
+      ['shovel', 20, 0.66, -19, 1.3],
+      ['shovel', 0, 0.52, 2.6, 1.9],
     ] as const)
       props.push({ kind: k, p: [px, py, pz], yaw });
   }

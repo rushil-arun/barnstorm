@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Assets, CreateEnvironment, Environment, Quality } from '../api.ts';
 import { BARN, type GameMap, type Mat, NOT_DRAWN } from '../../shared/map.ts';
 import { Timers } from '../timers.ts';
+import { HOLE_R } from '../../shared/dig.ts';
 import { World } from '../../shared/world.ts';
 import type { V3 } from '../../shared/math.ts';
 import { patchThree, processSky, SKY_GLSL, sunDir, U, VOL, volTex } from './lighting.ts';
@@ -372,8 +373,9 @@ export const createEnvironment: CreateEnvironment = async (
     createSky(assets.sky, shift),
     buildings.group,
     ground.mesh,
+    ground.dug,
     grass.group,
-    foliage,
+    foliage.group,
     debris.group,
     decals.mesh,
     extras.group,
@@ -506,6 +508,9 @@ export const createEnvironment: CreateEnvironment = async (
       buildings.restore(dead);
       debris.clear();
       decals.clear();
+      world.holes = [];
+      ground.level();
+      foliage.level();
       volume.update(list);
       volAge = 1e9;
       farDirty = true;
@@ -513,7 +518,18 @@ export const createEnvironment: CreateEnvironment = async (
     damageDecal(p, n, mat, size, piece = -1) {
       if (mat !== 'glass' && mat !== 'invisible') decals.hole(p, n, HOLE[mat] ?? 0, size, piece);
     },
-    scorch: (p: V3, r: number) => decals.scorch(p, r),
+    dig(holes, fresh) {
+      world.holes = [...holes];
+      for (const h of fresh ? [fresh] : holes) {
+        ground.dig(holes, h);
+        foliage.dig(h);
+        decals.wipe(h.x, h.z, HOLE_R);
+      }
+    },
+    scorch(p: V3, r: number) {
+      // A mark is flat, so it would hang over a hole like a lid.
+      if (!world.holes.some(h => Math.hypot(h.x - p[0], h.z - p[2]) < HOLE_R + r)) decals.scorch(p, r);
+    },
     setQuality(q) {
       tier = TIERS[q];
       scale = 1;

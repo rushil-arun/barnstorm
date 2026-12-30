@@ -19,6 +19,7 @@ import {
   viewDir,
   yawQuat,
 } from '../shared/math.ts';
+import { HOLE_R, nextScoop } from '../shared/dig.ts';
 import { reachProp } from '../shared/reach.ts';
 import { DT, HEAD_R, MAX_HP, MAX_LOOSE_PROPS, MAX_REWIND_TICKS, PLAYER_R, TICK_RATE } from '../shared/constants.ts';
 import { World, type Box, makeBox, rayBox, rayCapsule, raySphere, sphereBox } from '../shared/world.ts';
@@ -133,6 +134,7 @@ export class Sim {
     for (const p of [...this.props.values()]) this.dropBody(p);
     this.props.clear();
     this.world.reset();
+    this.phys.levelGround();
     this.broken = [];
     for (let i = 0; i < this.hp.length; i++) {
       this.hp[i] = MAP.pieces[i].hp;
@@ -170,7 +172,7 @@ export class Sim {
     this.world.alive.forEach((a, i) => {
       if (!a) dead.push(i);
     });
-    return { dead, props: [...this.props.values()].map(p => this.propState(p)) };
+    return { dead, holes: this.world.holes, props: [...this.props.values()].map(p => this.propState(p)) };
   }
   propState(p: Prop): PropState {
     return {
@@ -523,6 +525,7 @@ export class Sim {
   private startUse(p: Player) {
     const u = p.held && propDef(p.held.kind).use;
     if (!p.held || !u || p.usedAt || !this.live || !useful(p.held.kind, p.hp, p.arms)) return;
+    if (u.dig && !nextScoop(this.world, p.move, p.yaw, p.pitch)) return;
     p.usedAt = this.tick + seconds(u.seconds);
     this.emit({ t: 'use', id: p.id, prop: p.held.id, ticks: seconds(u.seconds) });
   }
@@ -532,14 +535,23 @@ export class Sim {
     const pr = p.held;
     if (!pr) return;
     const u = propDef(pr.kind).use;
+    if (u?.dig) return this.dig(p);
     if (u?.heal) p.hp = Math.min(MAX_HP, p.hp + u.heal);
     if (u?.ammo) restock(p.arms);
     this.removeProp(pr, false);
   }
+  private dig(p: Player) {
+    const s = nextScoop(this.world, p.move, p.yaw, p.pitch); // again, because they may have turned away meanwhile
+    if (!s) return;
+    this.world.holes[s.i] = s.hole;
+    this.phys.dig(this.world, s.hole);
+    this.wakeNear([s.hole.x, 0, s.hole.z], HOLE_R + 1);
+    this.emit({ t: 'dig', ...s });
+  }
   private clear(kind: PropKind, p: V3, q: Quat): boolean {
     const h = propDef(kind).h,
       bx = makeBox(p, h, q);
-    if (p[1] < 0) return false;
+    if (p[1] < this.world.floor(p[0], p[2])) return false;
     let ok = true;
     this.world.near(p, bx.r, b => {
       if (ok && b.piece >= 0 && obbOverlap(bx, b, -0.02)) ok = false;

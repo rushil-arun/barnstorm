@@ -414,6 +414,22 @@ export const RECIPES: Record<Sound, Recipe> = {
       }
     },
   },
+  dig: {
+    dur: 0.95,
+    n: 4,
+    peak: 0.5,
+    far: 9,
+    make: k => {
+      // the blade cuts in, grits against stones, and the earth lands beside the hole
+      k.noise(0.1, 'lowpass', k.v(900), { a: 0.03, d: 0.1, g: 1 });
+      k.tone(0.12, 'sine', k.v(95), { d: 0.08, g: 0.7, f2: 48 });
+      for (let i = 0; i < 9; i++)
+        k.noise(0.12 + i * 0.022 + k.r() * 0.015, 'bandpass', 1800 + k.r() * 3200, { q: 2, d: 0.018, g: 0.35 });
+      k.noise(0.4, 'bandpass', k.v(700), { q: 0.7, a: 0.1, d: 0.14, g: 0.3 });
+      for (let i = 0; i < 7; i++)
+        k.noise(0.68 + i * 0.024 + k.r() * 0.02, 'lowpass', 500 + k.r() * 700, { d: 0.035, g: 0.55 });
+    },
+  },
   thud: {
     dur: 0.32,
     n: 5,

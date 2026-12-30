@@ -72,6 +72,8 @@ export interface Decals {
   hole(p: V3, n: V3, kind: Kind, size: number, piece: number): void;
   scorch(p: V3, r: number): void;
   drop(piece: number): void;
+  /** Removes the marks on open ground around a place. */
+  wipe(x: number, z: number, r: number): void;
   clear(): void;
 }
 export function createDecals(): Decals {
@@ -127,6 +129,16 @@ export function createDecals(): Decals {
           mesh.setMatrixAt(i, zero);
           mesh.instanceMatrix.needsUpdate = true;
         }
+    },
+    wipe(x, z, r) {
+      for (let i = 0; i < MAX; i++) {
+        if (owner[i] >= 0) continue;
+        mesh.getMatrixAt(i, o.matrix);
+        t.setFromMatrixPosition(o.matrix);
+        if (t.y > 0.4 || Math.hypot(t.x - x, t.z - z) > r + o.matrix.getMaxScaleOnAxis() / 2) continue;
+        mesh.setMatrixAt(i, zero);
+        mesh.instanceMatrix.needsUpdate = true;
+      }
     },
     clear() {
       owner.fill(-1);

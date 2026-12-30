@@ -1,6 +1,7 @@
 /** Player movement. Pure function of (state, input, world): the server is authoritative, the client predicts and replays. */
 import { type V3, clamp, dist, dot, lerp3, sub, norm, len } from './math.ts';
 import { DT, PLAYER_R, STAND_H, CROUCH_H, EYE_BELOW_TOP } from './constants.ts';
+import { underfoot } from './props.ts';
 import { World, sphereBox } from './world.ts';
 export const B = {
   FWD: 1,
@@ -81,7 +82,9 @@ function collide(w: World, s: MoveState, fx: StepFx): number {
   const r = PLAYER_R,
     mid = s.h / 2;
   const boxes: Parameters<Parameters<World['near']>[2]>[0][] = [];
-  w.near([s.p[0], s.p[1] + mid, s.p[2]], mid + 0.3, b => boxes.push(b));
+  w.near([s.p[0], s.p[1] + mid, s.p[2]], mid + 0.3, b => {
+    if (b.prop < 0 || !underfoot(b.h)) boxes.push(b);
+  });
   for (let it = 0; it < 4; it++) {
     let moved = false;
     for (const b of boxes)
@@ -119,8 +122,9 @@ function collide(w: World, s: MoveState, fx: StepFx): number {
       }
     if (!moved) break;
   }
-  if (s.p[1] < 0) {
-    s.p[1] = 0;
+  const ground = w.floor(s.p[0], s.p[2]);
+  if (s.p[1] < ground) {
+    s.p[1] = ground;
     if (s.v[1] < 0) s.v[1] = 0;
     up = 1;
   }
@@ -129,7 +133,7 @@ function collide(w: World, s: MoveState, fx: StepFx): number {
 function blocked(w: World, p: V3, h: number, y0 = PLAYER_R): boolean {
   let hit = false;
   w.near([p[0], p[1] + h / 2, p[2]], h / 2 + 0.3, b => {
-    if (!hit)
+    if (!hit && !(b.prop >= 0 && underfoot(b.h)))
       for (let k = 0; k < 4; k++)
         if (sphereBox([p[0], p[1] + y0 + ((h - y0 - PLAYER_R) * k) / 3, p[2]], PLAYER_R - 0.02, b, out)) {
           hit = true;
@@ -300,7 +304,7 @@ export function stepMove(s: MoveState, inp: Input, w: World, heavy = 0): StepFx 
       if (up <= 0.55 || s.p[1] < start[1] - 0.02) {
         s.p = flat;
         s.v = fv;
-        up = flat[1] <= 0.001 ? 1 : 0.6;
+        up = flat[1] <= w.floor(flat[0], flat[2]) + 0.001 ? 1 : 0.6;
       }
     }
   }

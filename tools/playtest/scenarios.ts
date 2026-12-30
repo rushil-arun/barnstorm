@@ -258,6 +258,75 @@ export const SCENARIOS: Scenario[] = [
     },
   },
   {
+    name: 'dig a foxhole',
+    mode: 'sandbox',
+    corrections: 9,
+    async play(t) {
+      await approach(t, 'shovel', [-20, 17], [-21.6, 18.6]);
+      await t.shot('shovel-on-a-box');
+      const kind = await pickUp(t);
+      t.check('picks up a shovel', kind === 'shovel', kind);
+      await t.run(async () => {
+        const { drive, ctl } = window.__bs;
+        await drive.go([
+          [-26, 19],
+          [-31, 10],
+        ]);
+        ctl.yaw = 0;
+        ctl.pitch = -0.75;
+        await drive.wait(300);
+      }, null);
+      await t.shot('shovel-in-hand');
+      await t.run(async () => {
+        const { drive } = window.__bs;
+        drive.hold(drive.B.RELOAD);
+        await drive.wait(1330);
+      }, null);
+      await t.shot('digging');
+      const hole = await t.run(async () => {
+        const { drive, game } = window.__bs;
+        await drive.until(() => (game?.world.holes[0]?.d ?? 0) >= 1, 6000, 'a full hole');
+        drive.hold(0);
+        await drive.wait(300);
+        return { held: game!.held, holes: game!.world.holes };
+      }, null);
+      t.check('holding R digs one deep hole and keeps the shovel', hole.held === 'shovel' && hole.holes.length === 1, hole); // prettier-ignore
+      await t.shot('foxhole');
+      const inside = await t.run(
+        async ([x, z]) => {
+          const { drive, game, ctl } = window.__bs;
+          await drive.press(drive.B.USE); // it falls into the hole, and we climb in after it
+          await drive.go([[x, z]], 0.25);
+          await drive.wait(500);
+          const stand = game!.move.p[1];
+          ctl.crouch = true;
+          await drive.wait(600);
+          ctl.pitch = 0.05;
+          const { p, h } = game!.move,
+            from: [number, number, number] = [p[0], 1.66, p[2] + 14],
+            d: [number, number, number] = [0, p[1] + h - 0.2 - from[1], -14],
+            l = Math.hypot(...d);
+          const hit = game!.world.raycast(from, [0, d[1] / l, d[2] / l], l - 0.35, b => b.prop >= 0);
+          return { stand, crouched: h, covered: hit !== null && hit.piece < 0 };
+        },
+        [hole.holes[0].x, hole.holes[0].z] as const,
+      );
+      t.check('standing in it is lower', inside.stand < -0.8, inside);
+      t.check('crouching in it hides from someone 14 m away', inside.covered, inside);
+      await t.shot('crouched-in-the-foxhole');
+      const out = await t.run(async () => {
+        const { drive, game, ctl } = window.__bs;
+        ctl.crouch = false;
+        await drive.go([[-27.5, 11]]);
+        drive.aim([game!.world.holes[0].x, -0.3, game!.world.holes[0].z]);
+        await drive.wait(200);
+        return game!.move.p[1];
+      }, null);
+      t.check('walks out of it again', Math.abs(out) < 0.05, out);
+      await t.shot('foxhole-from-outside');
+    },
+  },
+  {
     name: 'kick',
     mode: 'sandbox',
     corrections: 9,

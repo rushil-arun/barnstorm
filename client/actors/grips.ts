@@ -8,6 +8,11 @@ export function propGrip(kind: PropKind, side: Side): Grip {
   // carried flat across the body: overhand on the near rail
   if (kind === 'ladder') return grip([-x - 0.06, -s * 0.27, 0.05], [1, s * 0.12, -0.35], [0.1, 0, -1], 0.8);
   if (kind === 'plank') return grip([x + 0.022, -s * 0.27, 0.07], [-0.4, s * 0.15, -1], [-1, 0, 0.2], 0.8);
+  // one hand on the crosspiece at the end, the other under the middle of the handle
+  if (kind === 'shovel')
+    return side === 'Right'
+      ? grip([0.0, 0.062, z + 0.012], [0, -0.5, -0.9], [0, -1, 0.1], 0.85)
+      : grip([-0.03, 0.075, 0.02], [0.8, -0.1, -0.6], [0.15, -1, 0], 0.9);
   // fists through the twine on the near face
   if (kind === 'hay') return grip([s * 0.3, y * 0.12, z + 0.055], [-s * 0.25, -0.75, -0.6], [0, 0.6, -0.8], 0.92);
   // small enough for one hand; the other hangs out of the way, or it would hide the thing

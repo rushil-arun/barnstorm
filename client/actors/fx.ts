@@ -146,7 +146,7 @@ class Sprites {
     this.live.push(p);
     return p;
   }
-  update(dt: number, eye: V) {
+  update(dt: number, eye: V, floor: Floor) {
     const L = this.live;
     let w = 0;
     for (const p of L) {
@@ -159,8 +159,9 @@ class Sprites {
       p.v.multiplyScalar(k);
       p.v.y -= p.grav * dt;
       p.p.addScaledVector(p.v, dt);
-      if (p.floor && p.p.y < 0.015) {
-        p.p.y = 0.015;
+      const y = p.floor && p.p.y < 0.4 ? floor(p.p.x, p.p.z) + 0.015 : -1e9;
+      if (p.p.y < y) {
+        p.p.y = y;
         p.v.y *= -0.32;
         p.v.x *= 0.6;
         p.v.z *= 0.6;
@@ -345,8 +346,11 @@ const rnd = (a = 1) => (Math.random() * 2 - 1) * a;
 const CHUNKS = 260;
 const SPLINTER = [0.9, 1.3, 1.8, 2.3].map(k => new THREE.Color('#d9b48a').multiplyScalar(k)); // fresh wood is paler than the board
 
+/** Height of the ground. */
+type Floor = (x: number, z: number) => number;
 export class Fx {
   readonly group = new THREE.Group();
+  private floor: Floor;
   private soft: Sprites;
   private glow: Sprites;
   private chunks: THREE.InstancedMesh;
@@ -359,11 +363,12 @@ export class Fx {
   private sun: THREE.DirectionalLight | null = null;
   private eye = new THREE.Vector3();
   /** `rest` is awaited between slices of work, to keep the page responsive while loading. */
-  static async create(env: Environment, A: Assets, rest: () => Promise<void>) {
-    return new Fx(env, A, await atlas(rest));
+  static async create(env: Environment, A: Assets, floor: Floor, rest: () => Promise<void>) {
+    return new Fx(env, A, floor, await atlas(rest));
   }
-  private constructor(env: Environment, A: Assets, map: THREE.Texture) {
+  private constructor(env: Environment, A: Assets, floor: Floor, map: THREE.Texture) {
     this.env = env;
+    this.floor = floor;
     this.soft = new Sprites(900, false, map);
     this.glow = new Sprites(700, true, map);
     // A torn sliver: tapered to uneven points, slightly bowed, showing a narrow strip of grain.
@@ -631,6 +636,19 @@ export class Fx {
       );
     }
   }
+  /** A spadeful of earth, thrown out of a hole. */
+  dig(at: V) {
+    const c = at.clone(),
+      way = Math.random() * 6.28;
+    for (let i = 0; i < 70; i++) {
+      const a = way + rnd(i % 3 ? 0.6 : 3.1),
+        s = 0.7 + Math.random() * 1.5,
+        k = 0.5 + Math.random() * 0.8;
+      t1.set(c.x + rnd(0.22), c.y + 0.1 + Math.random() * 0.15, c.z + rnd(0.22));
+      this.chip(t1, t2.set(Math.cos(a) * s, 2.2 + Math.random() * 1.9, Math.sin(a) * s), 0.008 + 0.022 * Math.random() ** 2, [0.13 * k, 0.088 * k, 0.055 * k], 1.1); // prettier-ignore
+    }
+    this.dust(c, 0.12);
+  }
   explosion(at: V, r: number) {
     const k = r / 5,
       c = at.clone();
@@ -740,7 +758,7 @@ export class Fx {
       (s.uniforms.sunV.value as V).copy(this.env.sunDir).transformDirection(camera.matrixWorldInverse);
       if (this.sun) (s.uniforms.sunC.value as THREE.Color).copy(this.sun.color).multiplyScalar(k);
       (s.uniforms.ambC.value as THREE.Color).setRGB(0.42, 0.47, 0.6).multiplyScalar(k * 0.62);
-      s.update(dt, t1.setFromMatrixPosition(camera.matrixWorld));
+      s.update(dt, t1.setFromMatrixPosition(camera.matrixWorld), this.floor);
     }
     this.flash.intensity *= Math.exp(-dt * 42);
     this.viewFlash.intensity *= Math.exp(-dt * 42);
@@ -757,7 +775,7 @@ export class Fx {
         c.p.addScaledVector(c.v, dt);
         const w = c.w.length();
         if (w > 0.01) c.q.premultiply(tq.setFromAxisAngle(t1.copy(c.w).divideScalar(w), w * dt));
-        const flat = Math.min(c.s.x, c.s.z) * 0.5 + 0.004;
+        const flat = Math.min(c.s.x, c.s.z) * 0.5 + 0.004 + (c.p.y < 0.4 ? this.floor(c.p.x, c.p.z) : 0);
         if (c.p.y < flat) {
           c.p.y = flat;
           c.v.y = Math.abs(c.v.y) * 0.3;
