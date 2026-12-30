@@ -73,7 +73,6 @@ const matGroup = (m: Mat | string): 'wood' | 'metal' | 'brick' | 'glass' =>
       : m === 'brick' || m === 'plaster' || m === 'concrete' || m === 'stone' || m === 'shingle'
         ? 'brick'
         : 'wood';
-const SET_DOWN_TICKS = 10;
 interface Frame {
   seq: number;
   inp: Input;
@@ -84,8 +83,6 @@ interface Frame {
 interface PropTrack {
   state: PropState;
   buf: { t: number; p: V3; q: Quat }[];
-  /** While someone sets it down: the tick at which it arrives. Older snapshots would pull it back. */
-  settles?: number;
 }
 export class Game {
   id: number;
@@ -189,8 +186,6 @@ export class Game {
       if (!t || t.state.holder >= 0) continue;
       const b = t.buf,
         l = b[b.length - 1];
-      if (t.settles !== undefined && s.tick <= t.settles) continue;
-      t.settles = undefined;
       if (l && s.tick - l.t > 6 && dist(l.p, p.p) > 0.002) b.push({ t: s.tick - 2, p: l.p, q: l.q });
       b.push({ t: s.tick, p: p.p, q: p.q });
       if (b.length > 24) b.shift();
@@ -561,7 +556,6 @@ export class Game {
         if (t) {
           t.state.holder = m.id;
           t.buf.length = 0;
-          t.settles = undefined;
         }
         this.world.props.delete(m.prop);
         if (m.id === this.id) {
@@ -577,17 +571,6 @@ export class Game {
           t.state.p = m.p;
           t.state.q = m.q;
           t.buf = [{ t: this.serverTick, p: m.p, q: m.q }];
-          // Set down: the hands carry it to its place instead of it jumping there.
-          const by = m.id === this.id ? this.move : this.remote.find(p => p.id === m.id);
-          if (by && (m.how === 'place' || m.how === 'lower')) {
-            const yaw = 'yaw' in by ? by.yaw : this.ctl.yaw,
-              from = heldPose(t.state.kind, by, yaw, 0);
-            t.settles = this.viewTick + SET_DOWN_TICKS;
-            t.buf = [
-              { t: this.viewTick, p: from.p, q: from.q },
-              { t: t.settles, p: m.p, q: m.q },
-            ];
-          }
         }
         if (m.how === 'throw') this.snd.play('throw', m.id === this.id ? undefined : m.p);
         break;
