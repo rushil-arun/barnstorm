@@ -92,6 +92,7 @@ export function buildProp(kind: PropKind, A: Assets): THREE.Group {
   else if (kind === 'milk') inner = milk();
   else if (kind === 'pie') inner = pie();
   else if (kind === 'ammo') inner = ammoTin(h);
+  else if (kind === 'shovel') inner = shovel();
   else inner = bomb(h);
   inner.updateMatrixWorld(true);
   // Straws stick out of a hay bale. Fitting them into the box too left the bale smaller than it is solid, so it floated.
@@ -548,6 +549,76 @@ function ammoTin([x, y, z]: readonly number[]) {
   parts.push(paint(handle, '#2f3521'));
   const g = new THREE.Group();
   g.add(painted(parts, { roughness: 0.55, metalness: 0.35 }));
+  return g;
+}
+/** A long-handled digging shovel, lying along z with the blade ahead (-z) and its hollow side up. */
+function shovel() {
+  const wood: THREE.BufferGeometry[] = [],
+    steel: THREE.BufferGeometry[] = [],
+    ash = new THREE.Color('#8a6238'),
+    worn = new THREE.Color('#a98352'),
+    R = rng(31),
+    rod = (r0: number, r1: number, z0: number, z1: number, y0: number, y1: number, rings = 14) => {
+      const g = new THREE.CylinderGeometry(r1, r0, 1, 14, rings, false).rotateX(Math.PI / 2).translate(0, 0, 0.5),
+        p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const t = p.getZ(i);
+        p.setXYZ(i, p.getX(i), p.getY(i) + y0 + (y1 - y0) * t * t * (3 - 2 * t), z0 + (z1 - z0) * t);
+      }
+      g.computeVertexNormals();
+      return g;
+    };
+  // The grain runs along the handle, and hands have polished it where they hold it.
+  const grain = (g: THREE.BufferGeometry) =>
+    tint(g, (x, y, z) => {
+      const hand = Math.max(0, 1 - Math.abs(z - 0.02) / 0.16, 1 - Math.abs(z - 0.42) / 0.12);
+      return ash.clone().lerp(worn, hand * 0.8).multiplyScalar(0.8 + 0.25 * Math.sin(x * 900 + y * 700 + z * 5) + 0.1 * R()); // prettier-ignore
+    });
+  wood.push(grain(rod(0.0165, 0.0165, -0.24, 0.46, 0.028, 0.03, 30)));
+  wood.push(grain(new THREE.CapsuleGeometry(0.0145, 0.09, 6, 14).rotateZ(Math.PI / 2).translate(0, 0.03, 0.535)));
+  const metal = (g: THREE.BufferGeometry, at: (z: number) => number) =>
+    tint(g, (x, y, z) =>
+      new THREE.Color('#4a4238')
+        .lerp(new THREE.Color('#9a9a98'), at(z))
+        .lerp(new THREE.Color('#6b4a30'), 0.35 * Math.max(0, Math.sin(x * 61 + z * 47) * Math.sin(z * 90 + x * 33))),
+    );
+  for (const s of [-1, 1]) {
+    // the yoke that holds the crosspiece
+    const arm = new THREE.TubeGeometry(
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(s * 0.008, 0.03, 0.44),
+        new THREE.Vector3(s * 0.03, 0.03, 0.475),
+        new THREE.Vector3(s * 0.052, 0.03, 0.51),
+        new THREE.Vector3(s * 0.054, 0.03, 0.54),
+      ]),
+      14,
+      0.0065,
+      8,
+    );
+    steel.push(metal(arm, () => 0.15));
+  }
+  steel.push(metal(rod(0.0195, 0.0195, 0.41, 0.455, 0.03, 0.03, 2), () => 0.15));
+  steel.push(metal(rod(0.017, 0.0205, -0.31, -0.13, 0.012, 0.0285), () => 0.12)); // socket
+  // The blade: hollow across, with rolled treads at the top and a rounded point that the soil keeps bright.
+  const blade = new THREE.BoxGeometry(0.2, 0.004, 0.28, 18, 1, 22),
+    p = blade.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const s = 0.5 - p.getZ(i) / 0.28, // 0 at the treads, 1 at the point
+      half = s < 0.45 ? 1 : Math.sqrt(Math.max(0.0025, 1 - ((s - 0.45) / 0.55) ** 2.2)),
+      u = p.getX(i) / 0.1,
+      tread = s < 0.06 ? (1 - s / 0.06) * 0.012 * Math.abs(u) : 0,
+      rib = Math.max(0, 1 - Math.abs(u) / 0.22) * Math.max(0, 1 - s / 0.55) * 0.012;
+    p.setXYZ(
+      i,
+      u * 0.1 * half,
+      p.getY(i) + (u * half) ** 2 * 0.026 + s * s * 0.022 + tread + rib - 0.012,
+      -0.27 - s * 0.28,
+    );
+  }
+  blade.computeVertexNormals();
+  steel.push(metal(blade, z => 0.15 + 0.75 * Math.max(0, Math.min(1, (-z - 0.36) / 0.13))));
+  const g = new THREE.Group();
+  g.add(painted(wood, { roughness: 0.55 }), painted(steel, { roughness: 0.6, metalness: 0.5 }));
   return g;
 }
 function chair(A: Assets) {

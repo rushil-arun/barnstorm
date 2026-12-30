@@ -1,6 +1,7 @@
 /** Collision world used identically by the server and by client prediction. Everything is an oriented box. */
 import { type Quat, type V3, clamp, qRot } from './math.ts';
 import type { GameMap, Climb, Zip, Piece } from './map.ts';
+import { type Hole, floorAt, rayHoles } from './dig.ts';
 export interface Box {
   p: V3;
   h: V3;
@@ -36,6 +37,7 @@ export class World {
   alive: Uint8Array;
   /** Loose props, refreshed by the owner every tick (server: physics poses; client: snapshot poses). Held props are excluded. */
   props = new Map<number, Box>();
+  holes: Hole[] = [];
   zips: Zip[];
   climbs: Climb[];
   private grid = new Map<number, number[]>();
@@ -62,6 +64,11 @@ export class World {
   reset() {
     this.alive.fill(1);
     this.props.clear();
+    this.holes = [];
+  }
+  /** Height of the ground. Only digging makes it differ from 0. */
+  floor(x: number, z: number): number {
+    return this.holes.length ? floorAt(this.holes, x, z) : 0;
   }
   piece(id: number): Piece {
     return this.map.pieces[id];
@@ -92,10 +99,15 @@ export class World {
       res: Hit | null = null;
     if (d[1] < -1e-6) {
       const t = -o[1] / d[1];
-      if (t >= 0 && t < best) {
+      if (t >= 0 && t < best && (!this.holes.length || this.floor(o[0] + d[0] * t, o[2] + d[2] * t) === 0)) {
         best = t;
         res = { t, n: [0, 1, 0], piece: -1, prop: -1 };
       }
+    }
+    const dug = this.holes.length ? rayHoles(this.holes, o, d, best) : null;
+    if (dug && dug.t < best) {
+      best = dug.t;
+      res = { ...dug, piece: -1, prop: -1 };
     }
     const test = (b: Box) => {
       if (skip?.(b)) return;

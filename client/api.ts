@@ -2,6 +2,7 @@
 import type * as THREE from 'three';
 import type { Quat, V3 } from '../shared/math.ts';
 import type { GameMap, Mat } from '../shared/map.ts';
+import type { Hole } from '../shared/dig.ts';
 import type { PropKind } from '../shared/props.ts';
 import type { WeaponId } from '../shared/combat.ts';
 import type { BotLevel, Cause, Mode, NetPlayer, Phase, PropState, RosterEntry, ShotHit } from '../shared/protocol.ts';
@@ -41,6 +42,8 @@ export interface Environment {
   resetPieces(dead: number[]): void; // exact state, no effects
   damageDecal(p: V3, n: V3, mat: Mat | 'ground' | 'metal' | 'wood', size: number, piece?: number): void; // bullet holes; removed with their piece
   scorch(p: V3, r: number): void;
+  /** All holes there are now. `fresh` = the one just dug or deepened; without it every hole is new. `resetPieces` fills them. */
+  dig(holes: readonly Hole[], fresh?: Hole): void;
   setQuality(q: Quality): void;
   resize(w: number, h: number, dpr: number): void;
   /** hurt/flash/ads 0..1 drive vignette, exposure and depth of field. */
@@ -97,6 +100,8 @@ export interface Actors {
   shotFx(w: WeaponId, from: V3 | null, ends: V3[], hits: ShotHit[], matOf: (h: ShotHit) => string): void; // from null = own weapon muzzle. Tracers, impacts, smoke, blood puff
   explosion(at: V3, r: number, kind: PropKind): void;
   dust(at: V3, power: number): void;
+  /** All holes there are now. `fresh` throws up earth there. */
+  dig(holes: readonly Hole[], fresh?: Hole): void;
   update(dt: number, camera: THREE.Camera): void;
 }
 export type CreateActors = (env: Environment, assets: Assets, map: GameMap) => Promise<Actors>;
@@ -116,6 +121,7 @@ export type Sound =
   | 'zip'
   | 'pickup'
   | 'eat'
+  | 'dig'
   | 'drink'
   | 'throw'
   | 'kick'

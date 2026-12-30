@@ -243,6 +243,12 @@ export function heldPose(kind: PropKind, m: { p: V3; h: number }, yaw: number, p
     long = kind === 'ladder' || kind === 'plank',
     qy = yawQuat(yaw),
     pt = Math.max(-0.7, Math.min(0.6, pitch * 0.6));
+  if (kind === 'shovel')
+    // blade ahead, handle at the hip
+    return {
+      p: add([m.p[0], m.p[1] + m.h * 0.64, m.p[2]], qRot(qy, [0.12, pt * 0.4, -0.72])),
+      q: qMul(qy, qAxis([1, 0, 0], pt * 0.8 - 0.25)),
+    };
   if (long) {
     // Carried across the body like a battering ram. A ladder lies flat, so its carrier sees both rails and the rungs.
     const flat = kind === 'ladder',
@@ -256,6 +262,7 @@ export function heldPose(kind: PropKind, m: { p: V3; h: number }, yaw: number, p
 /** Whether using up this prop would do its carrier any good. */
 export function useful(k: PropKind, hp: number, a: Pick<ArmState, 'ammo' | 'reserve'>): boolean {
   const u = propDef(k).use;
+  if (u?.dig) return true; // where, is a question for `nextScoop`
   if (u?.heal) return hp < MAX_HP;
   return !!u?.ammo && (SLOTS.some((s, i) => a.reserve[i] < WEAPONS[s].reserve) || a.ammo[4] < WEAPONS.grenade.mag);
 }

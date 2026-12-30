@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Assets } from '../api.ts';
 import type { GameMap, Mat } from '../../shared/map.ts';
 import { rng } from '../../shared/math.ts';
+import { HOLE_R, type Hole } from '../../shared/dig.ts';
 import { type Ground, groundHeight } from './ground.ts';
 import { noise } from './noise.ts';
 import { bakeImpostor, type Impostor, impostorMesh } from './impostors.ts';
@@ -18,19 +19,25 @@ function shadowOnly(m: THREE.InstancedMesh): void {
   m.onBeforeShadow = () => (m.count = n);
   m.onAfterShadow = () => (m.count = 0);
 }
+export interface Foliage {
+  group: THREE.Group;
+  dig(h: Hole): void; // digs up the plants that stood there
+  level(): void;
+}
 export async function createFoliage(
   renderer: THREE.WebGLRenderer,
   assets: Assets,
   map: GameMap,
   ground: Ground,
   pause: () => Promise<void>,
-): Promise<THREE.Group> {
+): Promise<Foliage> {
   const group = new THREE.Group(),
     R = rng(21),
     dummy = new THREE.Object3D(),
     cache = new Map<string, THREE.MeshStandardMaterial>();
   const inst = (meshes: THREE.Mesh[], f: Remap, list: THREE.Matrix4[], cast: boolean) => {
-    if (!list.length) return;
+    const made: THREE.InstancedMesh[] = [];
+    if (!list.length) return made;
     const M = new THREE.Matrix4();
     for (const src of meshes) {
       const im = new THREE.InstancedMesh(src.geometry, f(src.material as THREE.MeshStandardMaterial), list.length);
@@ -39,8 +46,13 @@ export async function createFoliage(
       im.receiveShadow = true;
       im.computeBoundingSphere();
       group.add(im);
+      made.push(im);
     }
+    return made;
   };
+  const tufts: { im: THREE.InstancedMesh; i: number; m: THREE.Matrix4; x: number; z: number }[] = [];
+  const gone = new Set<(typeof tufts)[number]>(),
+    zero = new THREE.Matrix4().makeScale(0, 0, 0);
   const parts = (model: string, node: string): THREE.Mesh[] => {
     const g = assets.model(model),
       n = g.getObjectByName(node),
@@ -84,7 +96,14 @@ export async function createFoliage(
       if (R() > pick(x, z)) continue;
       lists[i++ % names.length].push(place(x, z, s0 + R() * (s1 - s0)));
     }
-    names.forEach((nm, i) => inst(parts(model, nm), leaf({ trans: 1, sway: 0.25, tint, up: 0.55 }), lists[i], false));
+    names.forEach((nm, i) => {
+      for (const im of inst(parts(model, nm), leaf({ trans: 1, sway: 0.25, tint, up: 0.55 }), lists[i], false))
+        lists[i].forEach((l, k) => {
+          const m = new THREE.Matrix4();
+          im.getMatrixAt(k, m);
+          tufts.push({ im, i: k, m, x: l.elements[12], z: l.elements[14] });
+        });
+    });
   };
   const walls = map.pieces.filter(p => p.p[1] - p.h[1] < 0.3 && WALLS.has(p.mat));
   const nearWall = (x: number, z: number) => {
@@ -263,5 +282,22 @@ export async function createFoliage(
   drop('boulder_01', 'boulder_01', ring(9, 1.2, 14, offDrive), 0.7, 1.6, same, true, -0.12);
   drop('tree_stump_01', 'tree_stump_01', ring(4, 1.5, 9, offDrive), 0.8, 1.1, same, true, -0.03);
   drop('dead_tree_trunk', 'dead_tree_trunk', ring(4, 2, 10, offDrive), 1.2, 1.9, same, true, 0.02);
-  return group;
+  return {
+    group,
+    dig(h) {
+      for (const t of tufts)
+        if (!gone.has(t) && Math.hypot(t.x - h.x, t.z - h.z) < HOLE_R) {
+          gone.add(t);
+          t.im.setMatrixAt(t.i, zero);
+          t.im.instanceMatrix.needsUpdate = true;
+        }
+    },
+    level() {
+      for (const t of gone) {
+        t.im.setMatrixAt(t.i, t.m);
+        t.im.instanceMatrix.needsUpdate = true;
+      }
+      gone.clear();
+    },
+  };
 }

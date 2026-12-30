@@ -1,7 +1,7 @@
 /** The one way to advance a player by one input. Server simulation, client prediction and client replay all call this. */
 import { B, type Input, type MoveState, type StepFx, stepMove } from './movement.ts';
 import { type ArmState, type Shot, heavyOf, stepArms } from './combat.ts';
-import type { PropKind } from './props.ts';
+import { type PropKind, propDef } from './props.ts';
 import type { World } from './world.ts';
 export type HandAction = 'throw' | 'place' | 'drop' | 'use' | 'pickup';
 export interface PlayerBody {
@@ -31,7 +31,7 @@ export function stepPlayer(s: PlayerBody, raw: Input, world: World, ctx: StepCon
     else if (down & B.FIRE) action = 'throw';
     else if (down & B.PLACE) action = 'place';
     else if (down & (B.DROP | B.USE)) action = 'drop';
-    else if (down & B.RELOAD) action = 'use';
+    else if ((propDef(ctx.held).use?.dig ? inp.buttons : down) & B.RELOAD) action = 'use'; // keep digging while held
   } else if (down & B.USE && !fx.zipOn && !wasOnZip) action = 'pickup';
   if (action === 'throw') s.arms.cool = THROW_COOLDOWN;
   const busy = ctx.held !== null || s.move.climbing || s.move.zip >= 0;

@@ -53,12 +53,12 @@ export const createActors: CreateActors = async (env, assets, map): Promise<Acto
   };
   for (const w of SLOTS) await stage(w, () => weapon(assets, w));
   for (const k of Object.keys(PROPS) as PropKind[]) await stage(k, () => assets.prop(k));
-  const view = await stage('view', () => new ViewModel(env, assets)),
-    fx = await stage('fx', () => Fx.create(env, assets, rest));
+  const ground = new World(map),
+    view = await stage('view', () => new ViewModel(env, assets)),
+    fx = await stage('fx', () => Fx.create(env, assets, (x, z) => ground.floor(x, z), rest));
   const props = new Map<number, PropView>(),
     players = new Map<number, Soldier>(),
     corpses: { id: number; s: Soldier }[] = [],
-    ground = new World(map),
     rim = RIM(),
     glow = new THREE.Group(),
     a = new THREE.Vector3(),
@@ -278,6 +278,10 @@ export const createActors: CreateActors = async (env, assets, map): Promise<Acto
     },
     explosion: (at, r) => fx.explosion(vec(at), r),
     dust: (at, power) => fx.dust(vec(at), power),
+    dig(holes, fresh) {
+      ground.holes = [...holes];
+      if (fresh) fx.dig(a.set(fresh.x, ground.floor(fresh.x, fresh.z), fresh.z));
+    },
     update(dt, camera) {
       if (warmFrames > 0) {
         warmFrames--;

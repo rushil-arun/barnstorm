@@ -15,6 +15,7 @@ import {
   wrapAngle,
 } from '../shared/math.ts';
 import { DT, HEAD_R, INTERP_TICKS, PLAYER_R, ROUND_SECONDS, TICK_RATE } from '../shared/constants.ts';
+import { nextScoop } from '../shared/dig.ts';
 import { World, makeBox, rayCapsule, raySphere } from '../shared/world.ts';
 import { MAT_PEN, type GameMap, type Mat } from '../shared/map.ts';
 import { B, type Input, type MoveState, type StepFx, cloneMove, eyePos, newMove, zipNear } from '../shared/movement.ts';
@@ -62,6 +63,7 @@ const LABEL: Record<PropKind, string> = {
   milk: 'milk',
   pie: 'pie',
   ammo: 'ammo tin',
+  shovel: 'shovel',
   bomb: 'BOMB',
   grenade: 'grenade',
 };
@@ -459,6 +461,9 @@ export class Game {
         this.act.respawnAll();
         this.act.syncProps(m.world.props);
         for (const p of m.world.props) this.track(p);
+        this.world.holes = m.world.holes;
+        this.env.dig(m.world.holes);
+        this.act.dig(m.world.holes);
         this.killerPos = null;
         break;
       case 'spawn':
@@ -579,9 +584,14 @@ export class Game {
           at = m.id === this.id ? undefined : this.remote.find(p => p.id === m.id)?.p;
         if (m.id === this.id) this.using = { from: this.serverTick, ticks: m.ticks };
         else if (!at) break;
-        this.snd.play(kind === 'ammo' ? 'reload' : kind === 'milk' ? 'drink' : 'eat', at);
+        this.snd.play(kind === 'shovel' ? 'dig' : kind === 'ammo' ? 'reload' : kind === 'milk' ? 'drink' : 'eat', at);
         break;
       }
+      case 'dig':
+        this.world.holes[m.i] = m.hole;
+        this.env.dig(this.world.holes, m.hole);
+        this.act.dig(this.world.holes, m.hole);
+        break;
       case 'boom': {
         this.act.explosion(m.at, m.r, m.kind);
         this.env.scorch(m.at, m.r * 0.45);
@@ -695,7 +705,8 @@ export class Game {
       this.ctl.crouch = false;
       this.ctl.sample();
     }
-    if (!this.held) this.using = null;
+    // Digging leaves the shovel in the hands, unlike everything that is used up.
+    if (!this.held || (this.using && propDef(this.held).use?.dig && this.usingFor() === 1)) this.using = null;
     this.interp();
     for (const p of this.remote) {
       const s = Math.hypot(p.v[0], p.v[2]);
@@ -851,12 +862,16 @@ export class Game {
       held: this.held,
       heldHp: this.heldHp,
       using: this.usingFor(),
-      useful: !!this.held && useful(this.held, this.hp, this.arms),
+      useful: !!this.held && this.canUse(this.held),
       yaw: this.ctl.yaw,
       scoped,
       spectating,
     });
     this.ui.scoreboard(this.ctl.tab, [...this.roster.values()], this.score, this.team);
+  }
+  private canUse(kind: PropKind) {
+    if (propDef(kind).use?.dig) return !!nextScoop(this.world, this.move, this.ctl.yaw, this.ctl.pitch);
+    return useful(kind, this.hp, this.arms);
   }
   /** 0 = not using what is carried, 1 = just used up. */
   private usingFor() {

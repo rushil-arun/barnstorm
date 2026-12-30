@@ -1,6 +1,7 @@
 /** Two channels:
  *  - reliable JSON over WebSocket: lobby, signalling and one-off game events
  *  - compact binary, unreliable+unordered over a WebRTC data channel (falls back to the same WebSocket): inputs and snapshots */
+import type { Hole } from './dig.ts';
 import type { Quat, V3 } from './math.ts';
 import type { MoveState, Input } from './movement.ts';
 import { type ArmState, newArms, SLOTS, type WeaponId } from './combat.ts';
@@ -34,6 +35,7 @@ export interface PropState {
 /** Sent in full on join and at the start of each round. */
 export interface WorldSync {
   dead: number[];
+  holes: Hole[];
   props: PropState[];
 }
 
@@ -73,6 +75,7 @@ export type ServerMsg =
   | { t: 'hold'; prop: number; id: number }
   | { t: 'unhold'; prop: number; id: number; how: 'throw' | 'drop' | 'place'; p: V3; q: Quat; v: V3 }
   | { t: 'use'; prop: number; id: number; ticks: number } // starts eating or restocking; the prop is gone when it is done
+  | { t: 'dig'; i: number; hole: Hole } // hole number i is new or deeper
   | { t: 'boom'; at: V3; r: number; kind: PropKind }
   | { t: 'arm'; prop: number; fuse: number } // bomb or grenade fuse lit
   | { t: 'thud'; prop: number; at: V3; power: number } // impact sound, 0..1

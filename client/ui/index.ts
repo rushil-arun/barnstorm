@@ -55,6 +55,7 @@ const PROP_NAMES: Record<string, string> = {
   milk: 'Milk',
   pie: 'Apple pie',
   ammo: 'Ammo tin',
+  shovel: 'Shovel',
   bomb: 'Bomb',
   grenade: 'Grenade',
 };
@@ -67,7 +68,7 @@ const CONTROLS: [string, string][] = [
   ['Left click', 'Fire, or throw what you carry'],
   ['Right click', 'Aim while held'],
   [AIM_KEY, 'Aim while held, without a mouse'],
-  ['R', 'Reload, eat food or open an ammo tin'],
+  ['R', 'Reload, eat food, open an ammo tin or dig'],
   ['E', 'Pick up, drop, or grab a zip line'],
   ['F', 'Place upright: ladders, bomb'],
   ['V', 'Kick'],
@@ -79,6 +80,10 @@ const CONTROLS: [string, string][] = [
 function heldHelp(kind: PropKind, using: boolean, useful: boolean): string {
   const use = propDef(kind).use,
     food = kind !== 'ammo';
+  if (use?.dig) {
+    if (using) return 'Digging';
+    return `${useful ? 'Hold R to dig' : 'Cannot dig here'}   Click to throw   E to drop`;
+  }
   if (using) return food ? (kind === 'milk' ? 'Drinking' : 'Eating') : 'Taking ammo';
   const rest = 'Click to throw   E to drop';
   if (kind === 'bomb') return 'Click to arm and throw   F to plant   E to drop';
