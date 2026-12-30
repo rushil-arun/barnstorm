@@ -4,6 +4,7 @@
  */
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import { createSocket } from 'node:dgram';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -18,6 +19,11 @@ const option = (name: string) => {
 };
 const only = option('--only')?.toLowerCase() ?? '',
   out = path.resolve(option('--out') ?? path.join(tmpdir(), 'toofan-playtest'));
+declare global {
+  interface Window {
+    __link: string[];
+  }
+}
 const SOLDIER = 'https://raw.githubusercontent.com/mrdoob/three.js/r180/examples/models/gltf/Soldier.glb';
 /** Software drawing. Only pictures are drawn, so the match itself still runs at full speed. */
 const FLAGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio'];
@@ -48,11 +54,23 @@ const freePort = () =>
       s.close(() => (a && typeof a === 'object' ? ok(a.port) : fail(new Error('no port'))));
     });
   });
+/** For the game's UDP link. Below 32768, because Linux hands higher ports to any program that asks, the browser included. */
+async function freeUdpPort(): Promise<number> {
+  for (let port = 20_000 + (process.pid % 10_000), left = 50; left > 0; port++, left--) {
+    const free = await new Promise<boolean>(ok => {
+      const s = createSocket('udp4').on('error', () => ok(false));
+      s.bind(port, () => s.close(() => ok(true)));
+    });
+    if (free) return port;
+  }
+  throw new Error('no free UDP port');
+}
 async function serve(port: number): Promise<ChildProcess> {
   const file = path.join(out, 'server.log'),
     log = openSync(file, 'w');
   const p = spawn(path.join(repo, 'tools/play.sh'), [path.join(out, 'build'), String(port)], {
     stdio: ['ignore', log, log],
+    env: { ...process.env, RTC_PORT: String(await freeUdpPort()) },
   });
   for (let i = 0; i < 240; i++) {
     if (p.exitCode !== null) break;
@@ -75,12 +93,56 @@ async function picture(page: Page, file: string) {
   await page.evaluate(() => window.__bs.drive.frame());
   await page.screenshot({ path: file, timeout: 120_000 });
 }
+/** Notes every step of setting up the UDP link, because a failed link leaves no other trace. */
+function traceLink() {
+  const notes: string[] = [];
+  const note = (...a: unknown[]) => void notes.push([Math.round(performance.now()), ...a].join(' '));
+  window.__link = notes;
+  const warn = console.warn;
+  console.warn = (...a: unknown[]) => {
+    note('warning', ...a);
+    warn(...a);
+  };
+  const Socket = window.WebSocket,
+    Peer = window.RTCPeerConnection;
+  let sockets = 0,
+    peers = 0;
+  window.WebSocket = class extends Socket {
+    private n = ++sockets;
+    constructor(url: string | URL) {
+      super(url);
+      this.addEventListener('close', () => note('socket', this.n, 'closed'));
+      this.addEventListener('message', (e: MessageEvent<unknown>) => {
+        if (typeof e.data === 'string' && e.data.startsWith('{"t":"rtc"'))
+          note('socket', this.n, 'got', e.data.slice(11, 130));
+      });
+    }
+    override send(data: string | ArrayBufferView<ArrayBuffer>) {
+      if (typeof data === 'string' && /^{"t":"(rtc|join)"/.test(data))
+        note('socket', this.n, 'sent', data.slice(5, 130));
+      super.send(data);
+    }
+  };
+  window.RTCPeerConnection = class extends Peer {
+    constructor(config?: RTCConfiguration) {
+      super(config);
+      const n = ++peers;
+      note('peer', n, 'made');
+      this.addEventListener('signalingstatechange', () => note('peer', n, 'signaling', this.signalingState));
+      this.addEventListener('icegatheringstatechange', () => note('peer', n, 'gathering', this.iceGatheringState));
+      this.addEventListener('iceconnectionstatechange', () => note('peer', n, 'ice', this.iceConnectionState));
+      this.addEventListener('connectionstatechange', () => note('peer', n, 'link', this.connectionState));
+      this.addEventListener('datachannel', () => note('peer', n, 'channel'));
+    }
+  };
+}
 async function open(browser: Browser, url: string, problems: string[]) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   page.on('pageerror', e => problems.push(`uncaught: ${e.message}`));
   page.on('console', m => {
     if (m.type() === 'error') problems.push(`console: ${m.text().slice(0, 300)}`);
   });
+  await page.addInitScript(traceLink);
   await page.goto(url);
   await page.waitForFunction(() => '__bs' in window, null, { timeout: 90_000 });
   await page.evaluate(() => window.__bs.drive.drawOnDemand());
@@ -158,5 +220,8 @@ try {
 }
 const bad = results.filter(r => r.failed.length);
 console.log(`\n${results.length - bad.length} of ${results.length} scenarios passed. Pictures: ${out}`);
-if (bad.length) console.log(`Failed: ${bad.map(r => r.name).join(', ')}`);
+if (bad.length) {
+  console.log(`Failed: ${bad.map(r => r.name).join(', ')}`);
+  console.log(`The game server said:\n${readFileSync(path.join(out, 'server.log'), 'utf8').slice(-3000)}`);
+}
 process.exitCode = bad.length ? 1 : 0;
