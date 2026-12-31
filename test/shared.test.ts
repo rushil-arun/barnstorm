@@ -1,6 +1,7 @@
 import { rng } from '../shared/math.ts';
 import { describe, expect, it } from 'vitest';
-import { buildMap, BARN, HOUSE, SILO } from '../shared/map.ts';
+import { buildMap, BARN, HAYBARN, HOUSE, SILO } from '../shared/map.ts';
+import { beyond } from '../shared/constants.ts';
 import { World, makeBox } from '../shared/world.ts';
 import { B, newMove, stepMove, type Input } from '../shared/movement.ts';
 import { newArms, stepArms } from '../shared/combat.ts';
@@ -65,6 +66,20 @@ describe('movement', () => {
     expect(m.grounded).toBe(true);
     expect(m.p[1]).toBeGreaterThan(HOUSE.floor - 0.1);
   });
+  it('climbs to the hay barn loft and rides the zip line back to the yard', () => {
+    const w = new World(map),
+      m = run(w, newMove([HAYBARN.x + 1.6, 0, HAYBARN.z - 1]), B.FWD, Math.PI, 110);
+    expect(m.p[1]).toBeGreaterThan(HAYBARN.loft - 0.1);
+    expect(m.grounded).toBe(true);
+    m.p = [HAYBARN.x, HAYBARN.loft + 0.07, HAYBARN.z + HAYBARN.l / 2 - 0.4];
+    run(w, m, 0, 0, 5);
+    stepMove(m, inp(B.USE), w);
+    expect(m.zip).toBe(2);
+    run(w, m, 0, 0, 300);
+    expect(m.zip).toBe(-1);
+    expect(m.p[0]).toBeLessThan(28);
+    expect(m.p[1]).toBeLessThan(0.05);
+  });
   it('climbs a stood-up carried ladder', () => {
     const w = new World(map);
     w.props.set(1, makeBox([-30, 1.7, 0], PROPS.ladder.h as never, [0, 0, 0, 1], -1, 1));
@@ -82,7 +97,7 @@ describe('movement', () => {
       if (i % 40 === 0) y = r() * 6.28;
       stepMove(m, inp((r() * 1200) | 0, y), w);
       const [px, py, pz] = m.p;
-      if (!(Math.abs(px) < 39 && Math.abs(pz) < 33 && py >= 0)) bad = `tick ${i}: ${m.p.join(', ')}`; // also true for NaN
+      if (!(beyond(px, pz) < 1 && py >= 0)) bad = `tick ${i}: ${m.p.join(', ')}`; // also true for NaN
     }
     expect(bad).toBeNull();
   });

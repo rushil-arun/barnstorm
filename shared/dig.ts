@@ -1,6 +1,7 @@
 /** Holes that players dig: a bowl in the ground with the dug-out earth heaped around it. */
 import type { V3 } from './math.ts';
 import { clamp } from './math.ts';
+import { beyond } from './constants.ts';
 import type { World } from './world.ts';
 export interface Hole {
   x: number;
@@ -120,7 +121,7 @@ export function nextScoop(
   const old = i < w.holes.length ? w.holes[i] : null;
   if (old ? old.d >= MAX_DEPTH : i >= MAX_HOLES) return null;
   const at = old ?? { x, z, d: 0 };
-  if (Math.abs(at.x) > 37 || Math.abs(at.z) > 31) return null;
+  if (beyond(at.x, at.z) > -1) return null;
   let free = true;
   w.near([at.x, 0, at.z], BOWL + 0.1, b => {
     if (free && touches(b, at.x, at.z)) free = false;

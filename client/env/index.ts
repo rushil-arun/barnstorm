@@ -57,7 +57,7 @@ function createSun(scene: THREE.Scene) {
   {
     // The far map covers the whole farm once and for all, so it never shimmers.
     const b = new THREE.Box3();
-    for (const x of [-40, 40])
+    for (const x of [-40, 60])
       for (const y of [0, 11]) for (const z of [-34, 34]) b.expandByPoint(v.set(x, y, z).applyMatrix4(inv));
     const c = b.getCenter(v).clone().applyMatrix4(look),
       s = b.getSize(new THREE.Vector3()),

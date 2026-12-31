@@ -410,6 +410,95 @@ export const SCENARIOS: Scenario[] = [
     },
   },
   {
+    name: 'east field',
+    mode: 'sandbox',
+    corrections: 9,
+    async play(t) {
+      await t.run(async () => {
+        const { drive } = window.__bs;
+        await drive.go([
+          [-22, 19],
+          [-15, 19],
+          [-6, 8],
+          [5, 1],
+          [9.6, 6],
+          [25, 2],
+          [33, -10.4],
+        ]);
+        drive.aim([48, 2, -9]);
+        await drive.wait(300);
+      }, null);
+      await t.shot('gate-to-the-field');
+      await t.run(async () => {
+        const { drive } = window.__bs;
+        await drive.go([
+          [40, -10.2],
+          [41, -17],
+        ]);
+        drive.aim([48, 2.5, -8]);
+        await drive.wait(300);
+      }, null);
+      await t.shot('hay-barn');
+      const up = await t.run(async () => {
+        const { drive, game } = window.__bs;
+        if (!game) throw new Error('no match');
+        await drive.go([
+          [46, -10.5],
+          [49.6, -9],
+        ]);
+        drive.aim([49.6, 1.66, -2]);
+        drive.hold(drive.B.FWD);
+        await drive.until(() => game.move.p[1] > 2.9 && game.move.grounded, 6000, 'the loft');
+        await drive.wait(150);
+        drive.hold(0);
+        return game.move.p;
+      }, null);
+      t.check('a ladder leads to the loft', up[1] > 2.9, up);
+      const pie = await approach(t, 'pie', [50.6, -5.4], [50, -4.6]);
+      await t.shot('pie-in-the-loft');
+      const kind = await pickUp(t);
+      t.check('there is a pie to find', kind === 'pie' && pie.id >= 0, kind);
+      const zip = await t.run(async () => {
+        const { drive, game } = window.__bs;
+        drive.aim([51.5, 3.5, -7]); // drop it out of the way: walking over loose food costs corrections
+        await drive.wait(150);
+        await drive.press(drive.B.DROP);
+        await drive.go([[48, -2.95]], 0.3);
+        drive.aim([25, 2, 10]);
+        await drive.wait(200);
+        await drive.press(drive.B.USE);
+        await drive.wait(500);
+        return game!.move.zip;
+      }, null);
+      t.check('grabs the zip line', zip === 2, zip);
+      await t.shot('zip-line-over-the-fence');
+      const end = await t.run(async () => {
+        const { drive, game } = window.__bs;
+        await drive.until(() => game!.move.zip < 0 && game!.move.grounded, 12000, 'the landing');
+        const at = [...game!.move.p];
+        await drive.go([[22, 12.5]]);
+        drive.aim([48, 2, -6]);
+        await drive.wait(200);
+        return at;
+      }, null);
+      t.check('lands back in the yard', end[0] < 28 && end[1] < 0.1, end);
+      await t.shot('field-from-the-yard');
+      await t.run(async () => {
+        const { drive } = window.__bs;
+        await drive.go([
+          [35, 6.5],
+          [41, 7.5],
+          [41, 14],
+          [41, 22],
+          [45, 23],
+        ]);
+        drive.aim([50, 1, -10]);
+        await drive.wait(300);
+      }, null);
+      await t.shot('field-from-the-south');
+    },
+  },
+  {
     name: 'match against bots',
     mode: 2,
     corrections: 9,

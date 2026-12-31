@@ -331,7 +331,7 @@ describe('netcode', () => {
     expect(OPEN[2] - a.move.p[2]).toBeLessThan(7.4 * 2.35);
   });
   it('client prediction matches the server exactly, also while carrying, throwing and frozen', () => {
-    const { sim, a, go } = setup();
+    const { sim, a, go, ev } = setup();
     sim.spawn(a, [-6, 0.02, 0], 0);
     go(1);
     const w = new World(MAP),
@@ -341,7 +341,8 @@ describe('netcode', () => {
       yaw = 0,
       worst = 0,
       carried = 0,
-      frozen = 0;
+      frozen = 0,
+      knocks = 0;
     for (let i = 0; i < 4000; i++) {
       if (i % 30 === 0) yaw = R() * 6.28;
       if (i % 400 === 0 && !a.held) {
@@ -368,10 +369,17 @@ describe('netcode', () => {
       const { action } = stepPlayer(mine, inp, w, { frozen: sim.frozen, held });
       if (action) actions[action] = (actions[action] ?? 0) + 1;
       sim.pushInputs(a, sim.tick, [inp]);
+      const seen = ev.length;
       sim.step();
+      // A thrown prop that bounces back knocks the player. Only the server knows that push; clients take it from the snapshot.
+      if (ev.slice(seen).some(e => e.t === 'hurt' && e.id === a.id && e.cause === 'prop')) {
+        mine.move.v = [...a.move.v];
+        knocks++;
+      }
       worst = Math.max(worst, dist(mine.move.p, a.move.p), dist(mine.move.v, a.move.v));
     }
     expect(worst).toBe(0);
+    expect(knocks).toBeLessThan(5);
     expect(mine.arms).toEqual(a.arms);
     expect(carried).toBeGreaterThan(200);
     expect(frozen).toBeGreaterThan(200);
