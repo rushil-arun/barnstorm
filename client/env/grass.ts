@@ -1,6 +1,7 @@
 /** Grass blades: three toroidal layers that follow the camera, placed, bent and coloured entirely in the vertex shader. */
 import * as THREE from 'three';
 import { rng } from '../../shared/math.ts';
+import { YARD, beyond } from '../../shared/constants.ts';
 import type { Ground } from './ground.ts';
 import { MASK } from './paint.ts';
 import { TRANS, WIND } from './plants.ts';
@@ -82,7 +83,7 @@ function bladeMaterial(L: Layer, ground: Ground): THREE.MeshLambertMaterial {
         /* glsl */ `
         vec2 cam = cameraPosition.xz; vec2 g = aO.xy + modelMatrix[3].xz; float dc = distance(g, cam);
         vec4 k = texture2D(uMask, vec2(g.x/${MASK.x * 2}.0+.5, g.y/${MASK.z * 2}.0+.5)); vec2 e = abs(g)-vec2(${MASK.x - 2}.0,${MASK.z - 2}.0); if (max(e.x,e.y) > 0.0) k = vec4(0.0,0.0,1.0,0.0);
-        float outy = smoothstep(0.0,1.5,max(abs(g.x)-37.8, abs(g.y)-31.8));
+        float outy = smoothstep(0.0,1.5,max(abs(g.x-${YARD.x}.0)-${YARD.hx}.0, abs(g.y)-${YARD.hz}.0)+.2);
         vec4 n = texture2D(uNoise, g*.05), n2 = texture2D(uNoise, g*.011);
         float keep = step(aO.w*.96+.02, k.b*(.62+.6*n.r)) * smoothstep(uL.w, uL.w*.72, dc + aO.z*uL.w*.18) * smoothstep(uL.z*.7, uL.z, dc + aO.z*uL.z*.25 + .001);
         if (uL.x > 200.0) keep *= step(.5, outy);
@@ -147,7 +148,7 @@ export function createGrass(ground: Ground): Grass {
         mesh.visible =
           Math.hypot(Math.max(0, dx - c / 2), Math.max(0, dz - c / 2)) < L.outer &&
           Math.hypot(dx + c / 2, dz + c / 2) > L.inner * 0.7 &&
-          (L.tile < 200 || Math.max(Math.abs(X + c / 2) - 38, Math.abs(Z + c / 2) - 32) > -c / 2);
+          (L.tile < 200 || beyond(X + c / 2, Z + c / 2) > -c / 2);
         mesh.position.set(X, 0, Z);
       }
     },

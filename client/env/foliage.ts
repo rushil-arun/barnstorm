@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Assets } from '../api.ts';
 import type { GameMap, Mat } from '../../shared/map.ts';
 import { rng } from '../../shared/math.ts';
+import { YARD, beyond } from '../../shared/constants.ts';
 import { HOLE_R, type Hole } from '../../shared/dig.ts';
 import { type Ground, groundHeight } from './ground.ts';
 import { noise } from './noise.ts';
@@ -91,8 +92,8 @@ export async function createFoliage(
   ) => {
     const lists = names.map((): THREE.Matrix4[] => []);
     for (let i = 0, g = 0; i < n && g < n * 40; g++) {
-      const x = (R() * 2 - 1) * 38,
-        z = (R() * 2 - 1) * 32;
+      const x = YARD.x + (R() * 2 - 1) * YARD.hx,
+        z = (R() * 2 - 1) * YARD.hz;
       if (R() > pick(x, z)) continue;
       lists[i++ % names.length].push(place(x, z, s0 + R() * (s1 - s0)));
     }
@@ -159,19 +160,20 @@ export async function createFoliage(
     0.95,
   );
 
-  const out = (x: number, z: number) => Math.max(Math.abs(x) - 38, Math.abs(z) - 32),
-    offDrive = (x: number, z: number) => !(x > 30 && Math.abs(z - 8) < 8);
+  const out = beyond,
+    offDrive = (x: number, z: number) => !(x > 50 && Math.abs(z - 8) < 8);
   const ring = (n: number, a: number, b: number, ok: (x: number, z: number) => boolean) => {
     const o: P2[] = [];
     for (let g = 0; o.length < n && g < n * 60; g++) {
-      const x = (R() * 2 - 1) * (38 + b),
-        z = (R() * 2 - 1) * (32 + b),
+      const x = YARD.x + (R() * 2 - 1) * (YARD.hx + b),
+        z = (R() * 2 - 1) * (YARD.hz + b),
         d = out(x, z);
       if (d >= a && d <= b && ok(x, z) && !o.some(p => Math.hypot(p[0] - x, p[1] - z) < 2.2)) o.push([x, z]);
     }
     return o;
   };
-  const sector = (p: P2) => (Math.abs(p[0]) * 32 > Math.abs(p[1]) * 38 ? (p[0] > 0 ? 0 : 1) : p[1] > 0 ? 2 : 3); // one batch per side of the farm, so frustum culling works
+  const sector = (p: P2) =>
+    Math.abs(p[0] - YARD.x) * YARD.hz > Math.abs(p[1]) * YARD.hx ? (p[0] > YARD.x ? 0 : 1) : p[1] > 0 ? 2 : 3; // one batch per side of the farm, so frustum culling works
   const drop = (model: string, node: string, list: P2[], s0: number, s1: number, f: Remap, cast: boolean, y = 0) => {
     const ms = parts(model, node);
     for (let k = 0; k < 4; k++)
@@ -195,7 +197,7 @@ export async function createFoliage(
     ])
       for (let a = 0; a < 6.283; a += step / r) {
         const w = r * (1 + 0.16 * Math.sin(a * 3 + r) + 0.07 * Math.sin(a * 7 + r * 2)),
-          x = Math.cos(a) * w * 1.1,
+          x = YARD.x + Math.cos(a) * w * 1.1,
           z = Math.sin(a) * w;
         if (noise(a * 0.9 + r * 0.37, r * 0.11, 0) < (r > 90 ? 0.4 : 0.53) || !offDrive(x, z)) continue;
         for (let k = 0; k < 2; k++) o.push([x + (R() - 0.5) * 9, z + (R() - 0.5) * 9]);

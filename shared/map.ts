@@ -104,6 +104,8 @@ interface Opening {
 export const BARN = { x: -15, z: 0, w: 13, l: 20, eave: 4.6, ridge: 8.2, loft: 3.1 };
 export const HOUSE = { x: 17, z: -9, w: 11, l: 9, floor: 3, eave: 5.8, ridge: 8.4 };
 export const SHED = { x: 17, z: 15, w: 9, l: 7, h: 3.1 };
+/** The open hay barn in the east field. */
+export const HAYBARN = { x: 48, z: -9, w: 9, l: 13, eave: 5.15, ridge: 6.95, loft: 2.9 };
 export const SILO = { x: -1, z: -19, r: 2.7, h: 9.6 };
 
 const CAR: { p: V3; yaw: number } = { p: [8.5, 0, 9.5], yaw: 0.5 };
@@ -457,6 +459,43 @@ export function buildMap(): GameMap {
     climbs.push({ p: [x, h / 2 + 0.5, z + r + 0.5], h: [0.5, h / 2 + 0.6, 0.5], n: [0, 0, 1] });
   }
   {
+    // ---------- Hay barn in the east field: posts and a roof, no walls. The loft at its south end starts a zip line.
+    const { x, z, w, l, eave, ridge, loft } = HAYBARN,
+      g = 'haybarn',
+      z0 = z - l / 2,
+      z1 = z + l / 2;
+    for (let i = 0; i <= 3; i++) {
+      const pz = z0 + 0.2 + ((l - 0.4) * i) / 3;
+      for (const s of [-1, 1]) box(g, 'beam', [x + s * (w / 2 - 0.2), eave / 2, pz], [0.13, eave / 2, 0.13]);
+      box(g, 'beam', [x, eave - 0.12, pz], [w / 2 - 0.2, 0.11, 0.1]);
+      box(g, 'beam', [x, (eave + ridge) / 2 - 0.02, pz], [0.1, (ridge - eave) / 2 - 0.02, 0.1]);
+    }
+    for (const s of [-1, 1]) box(g, 'beam', [x + s * (w / 2 - 0.2), eave - 0.02, z], [0.1, 0.08, l / 2]);
+    box(g, 'beam', [x, ridge - 0.12, z], [0.1, 0.12, l / 2]);
+    gable(g, 'metalroof', 'z', x, z, w / 2, l, eave, ridge, 0.5, 1.4, 3);
+    const back = z0 + 0.2 + ((l - 0.4) * 2) / 3;
+    for (const pz of [back, z1 - 0.2]) box(g, 'beam', [x, loft - 0.16, pz], [w / 2 - 0.2, 0.1, 0.1]);
+    for (let i = 0; i < 6; i++)
+      for (let k = 0; k < 3; k++) {
+        const d = (z1 - back) / 3;
+        box(g, 'floor', [x - w / 2 + 0.35 + ((i + 0.5) * (w - 0.7)) / 6, loft, back + (k + 0.5) * d], [(w - 0.7) / 12, 0.06, d / 2]); // prettier-ignore
+      }
+    climbs.push({ p: [x + 1.6, loft / 2 + 0.3, back - 0.5], h: [0.5, loft / 2 + 0.45, 0.45], n: [0, 0, -1] });
+    for (const [k, dx, dy, dz, yaw] of [
+      ['hay', -2.9, 0.3, -4.6, 0],
+      ['hay', -1.6, 0.3, -4.7, 0.1],
+      ['hay', -2.3, 0.85, -4.6, 0.1],
+      ['hay', 2.8, 0.3, -1.2, 1.5],
+      ['hay', 2.7, 0.85, -1.2, 1.4],
+      ['hay', -3, 0.3, 1.4, 1.5],
+      ['hay', -2.6, loft + 0.36, 3.4, 0.2],
+      ['wine_barrel', 3.2, 0.5, -4.8, 0],
+      ['pie', 2.6, loft + 0.12, 3.6, 0],
+      ['ammo', -3.3, loft + 0.26, 5.3, 0.6],
+    ] as const)
+      props.push({ kind: k, p: [x + dx, dy, z + dz], yaw });
+  }
+  {
     // ---------- Yard: stone walls, fences, bounds
     const stone = (axis: 'x' | 'z', at: number, a: number, b: number) =>
       wall('yard' + at + a, 'stone', axis, at, a, b, 0, 1.05, 0.45, 1.1, 1.05);
@@ -466,6 +505,9 @@ export function buildMap(): GameMap {
     stone('z', 3, 11, 17);
     stone('x', 20, -14, -8);
     stone('x', -21, 10, 16);
+    stone('x', 17, 42, 48);
+    stone('z', 53, 9, 14);
+    stone('x', -22, 44, 50);
     const fence = (axis: 'x' | 'z', at: number, a: number, b: number) => {
       const n = Math.round((b - a) / 2.4),
         g = 'fence' + axis + at + a,
@@ -476,18 +518,22 @@ export function buildMap(): GameMap {
         for (const y of [0.45, 0.85, 1.18])
           box(g, 'fence', P(a + (i + 0.5) * s, y), axis === 'x' ? [s / 2, 0.07, 0.025] : [0.025, 0.07, s / 2]);
     };
-    fence('x', -31.6, -37.6, 37.6);
-    fence('x', 31.6, -37.6, 37.6);
+    fence('x', -31.6, -37.6, 57.6);
+    fence('x', 31.6, -37.6, 57.6);
     fence('z', -37.6, -31.6, 31.6);
-    fence('z', 37.6, -31.6, 31.6);
+    fence('z', 57.6, -31.6, 31.6);
+    // Between the yard and the east field, with gaps at the drive and on the path to the hay barn.
+    fence('z', 37.6, -31.6, -12);
+    fence('z', 37.6, -8.4, 3);
+    fence('z', 37.6, 10, 31.6);
     fence('x', 25, -30, -12);
     fence('z', 27, -28, -14);
     fence('x', 24, 2, 11);
     for (const [px, pz, hx, hz] of [
-      [0, -32.2, 39, 0.5],
-      [0, 32.2, 39, 0.5],
+      [10, -32.2, 49, 0.5],
+      [10, 32.2, 49, 0.5],
       [-38.2, 0, 0.5, 33],
-      [38.2, 0, 0.5, 33],
+      [58.2, 0, 0.5, 33],
     ])
       box('bounds', 'invisible', [px, 10, pz], [hx, 10, hz], { anchor: true });
     for (const [k, px, py, pz, yaw] of [
@@ -545,6 +591,17 @@ export function buildMap(): GameMap {
       ['shovel', -20, 0.66, 17, 0.3],
       ['shovel', 20, 0.66, -19, 1.3],
       ['shovel', 0, 0.52, 2.6, 1.9],
+      // The east field: cover on the way across, and a reason to go.
+      ['hay', 44, 0.3, 6, 0.4],
+      ['hay', 52.5, 0.3, 21, 1.1],
+      ['hay', 42.5, 0.3, 25, 0.2],
+      ['crate', 53.5, 0.42, -25, 0.3],
+      ['apple', 53.3, 0.92, -25, 0],
+      ['apple', 53.7, 0.92, -24.9, 0],
+      ['milk', 45, 1.19, 17, 0],
+      ['military', 47, 0.35, 24, 0.5],
+      ['ammo', 47, 0.72, 24, 0.7],
+      ['barrel_red', 51, 0.5, 2.5, 0],
     ] as const)
       props.push({ kind: k, p: [px, py, pz], yaw });
   }
@@ -569,6 +626,7 @@ export function buildMap(): GameMap {
         b: [HOUSE.x - HOUSE.w / 2 - 1.0, HOUSE.floor + 2.7, HOUSE.z],
       },
       { id: 1, a: [BARN.x, 6.75, BARN.z + BARN.l / 2 + 0.5], b: [SHED.x - SHED.w / 2 - 1.2, 3.0, SHED.z + 1] },
+      { id: 2, a: [HAYBARN.x, 5.35, HAYBARN.z + HAYBARN.l / 2 + 0.5], b: [25, 2.9, 10] },
     ],
     spawns: [
       [sp(-31, 20, -0.8), sp(-33, 16, -0.9), sp(-28, 23, -0.7)],

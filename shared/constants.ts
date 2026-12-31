@@ -13,5 +13,8 @@ export const ROUNDS_TO_WIN = 5,
   COUNTDOWN_SECONDS = 4,
   ROUND_END_SECONDS = 4,
   MATCH_END_SECONDS = 12;
-export const BOUNDS = { x: 38, z: 32 }; // playable half extents
+export const YARD = { x: 10, z: 0, hx: 48, hz: 32 }; // the playable rectangle: centre and half extents
+/** Metres beyond the outer fence; negative inside. */
+export const beyond = (x: number, z: number) =>
+  Math.max(Math.abs(x - YARD.x) - YARD.hx, Math.abs(z - YARD.z) - YARD.hz);
 export const MAX_LOOSE_PROPS = 110;

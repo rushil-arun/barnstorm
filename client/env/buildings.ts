@@ -448,7 +448,7 @@ export function createBuildings(map: GameMap, assets: Assets): Buildings {
     }
   }
   {
-    const [z0, z1] = map.zips,
+    const [z0, z1, z2] = map.zips,
       post = (e: V3, foot: number, lean: V3 = [0, 0, 0]) => {
         const H = e[1] - foot;
         put('beam', [e[0] + lean[0], foot + H / 2 + 0.06, e[2] + lean[2]], [0.075, H / 2 + 0.12, 0.075]);
@@ -458,6 +458,9 @@ export function createBuildings(map: GameMap, assets: Assets): Buildings {
     post(z1.b, 0, [0.12, 0, -0.05]);
     put('beam', [z1.b[0] + 0.5, 0.8, z1.b[2]], [0.05, 1.15, 0.05], qAxis([0, 0, 1], 0.6));
     put('beam', [z1.a[0], z1.a[1] + 0.1, z1.a[2] - 0.45], [0.07, 0.07, 0.75]);
+    post(z2.b, 0, [-0.12, 0, 0.06]);
+    put('beam', [z2.b[0] - 0.6, 0.8, z2.b[2] + 0.06], [0.05, 1.15, 0.05], qAxis([0, 0, 1], -0.6));
+    put('beam', [z2.a[0], z2.a[1] + 0.14, z2.a[2] - 0.35], [0.08, 0.08, 0.5]);
   }
   const decor = createDecor(assets);
   dressHouse(map, put, frame, decor);

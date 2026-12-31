@@ -21,7 +21,16 @@ import {
 } from '../shared/math.ts';
 import { HOLE_R, nextScoop } from '../shared/dig.ts';
 import { reachProp } from '../shared/reach.ts';
-import { DT, HEAD_R, MAX_HP, MAX_LOOSE_PROPS, MAX_REWIND_TICKS, PLAYER_R, TICK_RATE } from '../shared/constants.ts';
+import {
+  DT,
+  HEAD_R,
+  MAX_HP,
+  beyond,
+  MAX_LOOSE_PROPS,
+  MAX_REWIND_TICKS,
+  PLAYER_R,
+  TICK_RATE,
+} from '../shared/constants.ts';
 import { World, type Box, makeBox, rayBox, rayCapsule, raySphere, sphereBox } from '../shared/world.ts';
 import { B, type Input, type MoveState, eyePos, newMove } from '../shared/movement.ts';
 import { stepPlayer } from '../shared/player.ts';
@@ -296,7 +305,7 @@ export class Sim {
     else if (action) this.release(p, action);
     if (kick && p.kickCd === 0) this.kick(p);
     if (shot) this.fire(p, shot, clamp(q.view, this.tick - MAX_REWIND_TICKS, this.tick));
-    if (Math.abs(m.p[0]) > 45 || Math.abs(m.p[2]) > 40 || m.p[1] < -3 || !Number.isFinite(m.p[0])) {
+    if (beyond(m.p[0], m.p[2]) > 7 || m.p[1] < -3 || !Number.isFinite(m.p[0])) {
       m.p = [0, 0.02, 0];
       m.v = [0, 0, 0];
       if (this.live) this.hurt(p, 1000, -1, 'fall', false, m.p);
@@ -425,7 +434,7 @@ export class Sim {
       p.p = arr(b.translation());
       p.q = qarr(b.rotation());
       p.v = v;
-      if (p.p[1] < -5 || Math.abs(p.p[0]) > 60 || Math.abs(p.p[2]) > 55) {
+      if (p.p[1] < -5 || beyond(p.p[0], p.p[2]) > 22) {
         this.removeProp(p, false);
         continue;
       }

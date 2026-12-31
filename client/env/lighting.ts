@@ -13,7 +13,7 @@ export const sunDir = new THREE.Vector3(SUN_AZ[0], 0, SUN_AZ[2])
   .multiplyScalar(Math.cos(SUN_ELEV))
   .setY(Math.sin(SUN_ELEV));
 
-export const VOL = { min: [-40, 0, -34] as V3, cell: 0.4, n: [200, 30, 170] as V3 };
+export const VOL = { min: [-40, 0, -34] as V3, cell: 0.4, n: [250, 30, 170] as V3 };
 const volData = new Uint8Array(VOL.n[0] * VOL.n[1] * VOL.n[2] * 2);
 for (let i = 0; i < volData.length; i += 2) volData[i] = 255;
 export const volTex = new THREE.Data3DTexture(volData, VOL.n[0], VOL.n[1], VOL.n[2]);

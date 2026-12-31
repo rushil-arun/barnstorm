@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Assets } from '../api.ts';
 import { HOLE_R, type Hole, floorAt } from '../../shared/dig.ts';
+import { beyond } from '../../shared/constants.ts';
 import { BARN } from '../../shared/map.ts';
 import { ss } from './noise.ts';
 import { MASK } from './paint.ts';
@@ -10,7 +11,7 @@ const swell = (x: number, z: number) =>
   Math.sin(x * 0.021 + 1.3) * Math.cos(z * 0.017 + 0.4) * 0.6 + Math.sin(x * 0.009 - z * 0.013 + 2) * 0.4;
 /** Flat where the game is played, rolling fields beyond the fence. */
 export function groundHeight(x: number, z: number): number {
-  const d = Math.max(Math.abs(x) - 39, Math.abs(z) - 33, 0);
+  const d = Math.max(beyond(x, z) - 1, 0);
   if (d <= 0) return 0;
   return ss(0, 45, d) * (swell(x, z) * 2.6) + ss(110, 330, d) * (7 + 6 * swell(x * 0.4 + 90, z * 0.4));
 }
@@ -59,12 +60,12 @@ export function createGround(assets: Assets, d: Uint8Array<ArrayBuffer>): Ground
   heightTex.needsUpdate = true;
   // Even squares in the yard, so that digging can swap single ones, stretching out to the horizon beyond.
   const N = 150,
-    YARD = 44,
-    first = (N - YARD) / 2, // index of the first even square
+    EVEN = 60, // it reaches this far, in metres and in squares
+    first = (N - EVEN) / 2, // index of the first even square
     w = (i: number) => {
-      const s = Math.abs(i - N / 2) - YARD / 2,
+      const s = Math.abs(i - N / 2) - EVEN / 2,
         t = Math.max(0, s) / first;
-      return Math.sign(i - N / 2) * (YARD + Math.min(0, s) * TILE + t * 90 + t ** 3 * 476);
+      return Math.sign(i - N / 2) * (EVEN + Math.min(0, s) * TILE + t * 90 + t ** 3 * 460);
     },
     pos: number[] = [],
     idx: number[] = [];
@@ -242,7 +243,7 @@ export function createGround(assets: Assets, d: Uint8Array<ArrayBuffer>): Ground
     mesh,
     dug,
     dig(holes, h) {
-      const at = (v: number) => Math.floor((v + YARD) / TILE) + first;
+      const at = (v: number) => Math.floor((v + EVEN) / TILE) + first;
       for (let j = at(h.z - HOLE_R); j <= at(h.z + HOLE_R); j++)
         for (let i = at(h.x - HOLE_R); i <= at(h.x + HOLE_R); i++) shape(holes, i, j);
       fine.setDrawRange(0, tiles.size * FINE * FINE * 6);

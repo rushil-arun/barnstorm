@@ -1,5 +1,5 @@
 /** Paints the ground mask: paths, worn doorways, puddles, grass density. Runs in mask.worker.ts. */
-import { BARN, HOUSE, NOT_DRAWN, SHED, SILO, type GameMap } from '../../shared/map.ts';
+import { BARN, HAYBARN, HOUSE, NOT_DRAWN, SHED, SILO, type GameMap } from '../../shared/map.ts';
 import { clamp } from '../../shared/math.ts';
 import { noise, ss } from './noise.ts';
 
@@ -57,6 +57,7 @@ const PATHS: { pts: P2[]; w: number; rut?: boolean }[] = [
   {
     pts: [
       [60, 9],
+      [47, 7.4],
       [38, 6.4],
       [25, 5],
       [14, 4],
@@ -95,6 +96,23 @@ const PATHS: { pts: P2[]; w: number; rut?: boolean }[] = [
       [4, 5],
     ],
     w: 1.0,
+  },
+  {
+    pts: [
+      [47, 7.4],
+      [47.6, 1],
+      [48, -3],
+    ],
+    w: 1,
+  },
+  {
+    pts: [
+      [23, -12],
+      [31, -11.4],
+      [38, -10.2],
+      [44, -9],
+    ],
+    w: 0.9,
   },
 ];
 const seg = (x: number, z: number, a: P2, b: P2) => {
@@ -155,14 +173,15 @@ export function paintMask(map: GameMap): Uint8Array<ArrayBuffer> {
       const bIn = inside(x, z, BARN),
         hIn = inside(x, z, HOUSE),
         sIn = inside(x, z, SHED, 0.1),
+        fIn = inside(x, z, HAYBARN),
         siIn = Math.hypot(x - SILO.x, z - SILO.z) < SILO.r,
         n = near[j * nx + i];
-      if (bIn || sIn || siIn) dirt = 1;
+      if (bIn || sIn || siIn || fIn) dirt = 1;
       const wall = 1 - ss(0.1, 1.3, n + wob * 0.3),
         bare = ss(0.62, 0.78, noise(x / 23 + 0.2, z / 23, 3)),
         mud = clamp(Math.max(wall * 0.75, bare * 0.7), 0, 1);
       const wet =
-        bIn || hIn || sIn
+        bIn || hIn || sIn || fIn
           ? 0
           : Math.max(
               rut * ss(0.52, 0.66, noise(x / 11, z / 11 + 0.5, 0)),
@@ -172,7 +191,8 @@ export function paintMask(map: GameMap): Uint8Array<ArrayBuffer> {
       d[o] = dirt * 255;
       d[o + 1] = mud * 255;
       d[o + 3] = wet * 200; // never fully under water, so stones and ruts break the edge
-      d[o + 2] = (bIn || hIn || sIn || siIn || n < 0.03 ? 0 : clamp((1 - dirt * 1.25) * (1 - mud * 0.45), 0, 1)) * 255;
+      d[o + 2] =
+        (bIn || hIn || sIn || siIn || fIn || n < 0.03 ? 0 : clamp((1 - dirt * 1.25) * (1 - mud * 0.45), 0, 1)) * 255;
     }
   return d;
 }
