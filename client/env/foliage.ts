@@ -81,6 +81,15 @@ export async function createFoliage(
       if (!r) cache.set(key, (r = plantMaterial(m, m.alphaTest > 0 ? L : { ...L, trans: 0, up: 0, tint: '#cdbda6' })));
       return r;
     };
+  /** Plants that digging removes. */
+  const plants = (meshes: THREE.Mesh[], tint: string, list: THREE.Matrix4[]) => {
+    for (const im of inst(meshes, leaf({ trans: 1, sway: 0.25, tint, up: 0.55 }), list, false))
+      list.forEach((l, k) => {
+        const m = new THREE.Matrix4();
+        im.getMatrixAt(k, m);
+        tufts.push({ im, i: k, m, x: l.elements[12], z: l.elements[14] });
+      });
+  };
   const tuft = (
     names: string[],
     model: string,
@@ -97,14 +106,7 @@ export async function createFoliage(
       if (R() > pick(x, z)) continue;
       lists[i++ % names.length].push(place(x, z, s0 + R() * (s1 - s0)));
     }
-    names.forEach((nm, i) => {
-      for (const im of inst(parts(model, nm), leaf({ trans: 1, sway: 0.25, tint, up: 0.55 }), lists[i], false))
-        lists[i].forEach((l, k) => {
-          const m = new THREE.Matrix4();
-          im.getMatrixAt(k, m);
-          tufts.push({ im, i: k, m, x: l.elements[12], z: l.elements[14] });
-        });
-    });
+    names.forEach((nm, i) => plants(parts(model, nm), tint, lists[i]));
   };
   const walls = map.pieces.filter(p => p.p[1] - p.h[1] < 0.3 && WALLS.has(p.mat));
   const nearWall = (x: number, z: number) => {
@@ -284,6 +286,19 @@ export async function createFoliage(
   drop('boulder_01', 'boulder_01', ring(9, 1.2, 14, offDrive), 0.7, 1.6, same, true, -0.12);
   drop('tree_stump_01', 'tree_stump_01', ring(4, 1.5, 9, offDrive), 0.8, 1.1, same, true, -0.03);
   drop('dead_tree_trunk', 'dead_tree_trunk', ring(4, 2, 10, offDrive), 1.2, 1.9, same, true, 0.02);
+  // Potato plants on the beds. The other buried things have a stake beside them (`buildings.ts`).
+  const beds = map.stashes.filter(s => s.kinds.includes('potato'));
+  for (const [node, turn, size] of [
+    ['tall_a', 0, 2.3],
+    ['medium_a', 1.6, 3.2],
+  ] as const)
+    plants(
+      parts('nettle_plant', `nettle_plant_${node}_LOD0`),
+      '#dfe8a0',
+      beds.flatMap(s =>
+        [0, 2.1, 4.2].map(a => place(s.x + Math.cos(a + turn) * 0.4, s.z + Math.sin(a + turn) * 0.4, size, 0.3)),
+      ),
+    );
   return {
     group,
     dig(h) {

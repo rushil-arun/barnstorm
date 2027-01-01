@@ -19,7 +19,7 @@ import {
   viewDir,
   yawQuat,
 } from '../shared/math.ts';
-import { HOLE_R, nextScoop } from '../shared/dig.ts';
+import { HOLE_R, MAX_DEPTH, buried, nextScoop, stashAt } from '../shared/dig.ts';
 import { reachProp } from '../shared/reach.ts';
 import {
   DT,
@@ -552,10 +552,19 @@ export class Sim {
   private dig(p: Player) {
     const s = nextScoop(this.world, p.move, p.yaw, p.pitch); // again, because they may have turned away meanwhile
     if (!s) return;
+    const found = s.hole.d >= MAX_DEPTH ? stashAt(MAP.stashes, s.hole.x, s.hole.z) : null,
+      fresh = found && buried(this.world.holes, found);
     this.world.holes[s.i] = s.hole;
     this.phys.dig(this.world, s.hole);
     this.wakeNear([s.hole.x, 0, s.hole.z], HOLE_R + 1);
     this.emit({ t: 'dig', ...s });
+    if (!found || !fresh) return;
+    found.kinds.forEach((kind, i) => {
+      const a = (i / found.kinds.length) * 2 * Math.PI,
+        x = s.hole.x + Math.cos(a) * 0.24,
+        z = s.hole.z + Math.sin(a) * 0.24;
+      this.spawnProp(kind, [x, this.world.floor(x, z) + propDef(kind).h[1] + 0.06, z], yawQuat(a));
+    });
   }
   private clear(kind: PropKind, p: V3, q: Quat): boolean {
     const h = propDef(kind).h,

@@ -148,8 +148,10 @@ export function createGround(assets: Assets, d: Uint8Array<ArrayBuffer>): Ground
         float wd = smoothstep(-.10,.14,k.r*1.5-.72+(ht-hg)*.55+(n2.b-.5)*.35); c = mix(c,t,wd); nn = mix(nn,tn,wd); ro = mix(ro,ta.g,wd); ao = mix(ao,ta.r,wd);
         float damp = smoothstep(.1,.9,k.a), pud = smoothstep(.60,.98,k.a+(.5-ht)*1.1+(n2.a-.5)*.5);
         c *= 1.0-.45*damp; ro = mix(ro, ro*.62, damp); nn = mix(nn, vec3(0.0,0.0,1.0), pud); ro = mix(ro,.05+.10*n3.g,pud); c = mix(c, vec3(.075,.054,.035)*(.7+.6*n1.b), pud);
-        if (vBare > 0.0) { // freshly turned earth: dark and damp below, drying and crumbly on the heap
-          float bare = max(smoothstep(.3,.55,vBare+(n2.b-.5)*.8+(n3.g-.5)*.4), smoothstep(.02,.12,length(vWn.xz)+(n3.g-.5)*.06)), low = smoothstep(.05,-.5,vWp.y);
+        float tilled = smoothstep(.80,.96,k.g+(n2.b-.5)*.1); // paint.ts uses more than .75 only where the soil has been turned
+        if (vBare + tilled > 0.0) { // freshly turned earth: dark and damp below, drying and crumbly on the heap
+          float bare = max(smoothstep(.3,.55,vBare+(n2.b-.5)*.8+(n3.g-.5)*.4), smoothstep(.02,.12,length(vWn.xz)+(n3.g-.5)*.06)*step(.0001,vBare)), low = smoothstep(.05,-.5,vWp.y);
+          bare = max(bare, tilled);
           vec3 e1 = texture2D(dD,p/1.1).rgb, e2 = texture2D(dA,r/.8).rgb; float lum = dot(e1,vec3(.33));
           vec3 soil = mix(vec3(.17,.115,.070), vec3(.075,.050,.032), low)*(.45+1.7*lum)*(.7+.6*n2.g)*(.6+.4*e2.r);
           c = mix(c,soil,bare); nn = mix(nn, (texture2D(dN,p/1.1).xyz*2.0-1.0)*vec3(1.6,1.6,1.0), bare); ro = mix(ro,.95-.15*low,bare); ao = mix(ao, e2.r*(1.0-.45*low), bare); pud *= 1.0-bare; k.b *= 1.0-bare;

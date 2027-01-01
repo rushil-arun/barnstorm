@@ -2,6 +2,7 @@
 import type { V3 } from './math.ts';
 import { clamp } from './math.ts';
 import { beyond } from './constants.ts';
+import type { Stash } from './map.ts';
 import type { World } from './world.ts';
 export interface Hole {
   x: number;
@@ -9,6 +10,7 @@ export interface Hole {
   d: number; // depth in metres
 }
 export const MAX_DEPTH = 1; // crouching in it, you are out of sight; standing up, you can shoot over the rim
+const STASH_R = 0.9; // how far off its centre a hole may be
 const MAX_HOLES = 24,
   HEAP = 0.45, // no heap is higher
   FLAT = 0.35, // level bottom to stand on
@@ -129,6 +131,12 @@ export function nextScoop(
   const d = Math.min(MAX_DEPTH, at.d + 0.25);
   return free ? { i, hole: { x: at.x, z: at.z, d } } : null;
 }
+/** The stash that a hole here opens, or that somebody standing here would notice. */
+export const stashAt = (stashes: readonly Stash[], x: number, z: number, r = STASH_R) =>
+  stashes.find(s => Math.hypot(s.x - x, s.z - z) < r) ?? null;
+/** Nobody has dug it up yet. */
+export const buried = (holes: readonly Hole[], s: Stash) =>
+  !holes.some(h => h.d >= MAX_DEPTH && Math.hypot(s.x - h.x, s.z - h.z) < STASH_R);
 /** Whether a box stands on, in or in the way of the ground here. Roofs and beams above do not count. */
 function touches(b: Parameters<Parameters<World['near']>[2]>[0], x: number, z: number): boolean {
   const e = [0, 1, 2].map(i => Math.abs(b.ax[i]) * b.h[0] + Math.abs(b.ay[i]) * b.h[1] + Math.abs(b.az[i]) * b.h[2]);

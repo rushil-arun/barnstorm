@@ -462,6 +462,12 @@ export function createBuildings(map: GameMap, assets: Assets): Buildings {
     put('beam', [z2.b[0] - 0.6, 0.8, z2.b[2] + 0.06], [0.05, 1.15, 0.05], qAxis([0, 0, 1], -0.6));
     put('beam', [z2.a[0], z2.a[1] + 0.14, z2.a[2] - 0.35], [0.08, 0.08, 0.5]);
   }
+  // A stake marks where something is buried, just outside the heap of earth around a hole.
+  for (const s of map.stashes)
+    if (!s.kinds.includes('potato')) {
+      put('beam', [s.x + 1.9, 0.5, s.z - 0.9], [0.035, 0.62, 0.035], qAxis([0, 0, 1], 0.09));
+      put('beam', [s.x + 1.86, 0.92, s.z - 0.86], [0.2, 0.05, 0.014], qAxis([0, 0, 1], 0.2));
+    }
   const decor = createDecor(assets);
   dressHouse(map, put, frame, decor);
   {

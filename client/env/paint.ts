@@ -179,7 +179,8 @@ export function paintMask(map: GameMap): Uint8Array<ArrayBuffer> {
       if (bIn || sIn || siIn || fIn) dirt = 1;
       const wall = 1 - ss(0.1, 1.3, n + wob * 0.3),
         bare = ss(0.62, 0.78, noise(x / 23 + 0.2, z / 23, 3)),
-        mud = clamp(Math.max(wall * 0.75, bare * 0.7), 0, 1);
+        tilled = map.stashes.reduce((m, s) => Math.max(m, 1 - ss(0.6, 1, len(x - s.x, z - s.z) + wob * 0.35)), 0),
+        mud = clamp(Math.max(wall * 0.75, bare * 0.7, tilled), 0, 1);
       const wet =
         bIn || hIn || sIn || fIn
           ? 0
@@ -192,7 +193,9 @@ export function paintMask(map: GameMap): Uint8Array<ArrayBuffer> {
       d[o + 1] = mud * 255;
       d[o + 3] = wet * 200; // never fully under water, so stones and ruts break the edge
       d[o + 2] =
-        (bIn || hIn || sIn || siIn || fIn || n < 0.03 ? 0 : clamp((1 - dirt * 1.25) * (1 - mud * 0.45), 0, 1)) * 255;
+        (bIn || hIn || sIn || siIn || fIn || n < 0.03
+          ? 0
+          : clamp((1 - dirt * 1.25) * (1 - mud * 0.45) - tilled, 0, 1)) * 255;
     }
   return d;
 }

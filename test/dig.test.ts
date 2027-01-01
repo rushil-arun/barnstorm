@@ -3,7 +3,7 @@ import { initPhysics } from '../server/physics.ts';
 import { type Player, Sim } from '../server/sim.ts';
 import { MAP } from '../server/structure.ts';
 import { cloneArms } from '../shared/combat.ts';
-import { type Hole, HOLE_R, MAX_DEPTH, floorAt, nextScoop } from '../shared/dig.ts';
+import { type Hole, HOLE_R, MAX_DEPTH, buried, floorAt, nextScoop } from '../shared/dig.ts';
 import { type V3, dist, norm, rng } from '../shared/math.ts';
 import { B, type Input, cloneMove } from '../shared/movement.ts';
 import { stepPlayer } from '../shared/player.ts';
@@ -82,6 +82,36 @@ describe('digging', () => {
     const wall = MAP.pieces.find(p => p.mat === 'stone' && p.p[1] - p.h[1] < 0.1)!;
     expect(at(wall.p[0], wall.p[2] + 1.5)).toBeNull();
   });
+  it('can open every stash, once, and gets everything out of it in reach', () => {
+    for (const st of MAP.stashes) {
+      const { sim, a, go, shovel } = setup();
+      sim.reset();
+      sim.spawn(a, [st.x, 0.02, st.z + 1.2], 0);
+      shovel();
+      const before = new Set(sim.props.keys());
+      go(60 * 3, { buttons: B.RELOAD, pitch: -0.8 });
+      expect(buried(sim.world.holes, st)).toBe(true);
+      expect(sim.props.size).toBe(before.size);
+      go(60 * 4, { buttons: B.RELOAD, pitch: -0.8 });
+      const found = [...sim.props.values()].filter(p => !before.has(p.id));
+      expect(found.map(p => p.kind)).toEqual(st.kinds);
+      expect(buried(sim.world.holes, st)).toBe(false);
+      for (const p of found) {
+        expect(Math.hypot(p.p[0] - st.x, p.p[2] - st.z)).toBeLessThan(0.9);
+        expect(p.p[1]).toBeGreaterThan(-MAX_DEPTH);
+        expect(p.p[1]).toBeLessThan(-0.5);
+      }
+      expect(a.hp).toBe(100);
+      // A second hole beside the first finds nothing more.
+      const n = sim.props.size;
+      sim.spawn(a, [st.x + 0.85, 0.3, st.z + 1.2], 0);
+      go(60 * 5, { buttons: B.RELOAD, pitch: -0.8 });
+      expect(sim.props.size).toBe(n);
+      sim.reset();
+      expect(buried(sim.world.holes, st)).toBe(true);
+      sim.dispose();
+    }
+  });
   it('hides who crouches in it, and lets them shoot over the rim standing', () => {
     const { sim, a, b, go } = setup();
     sim.world.holes = [DEEP];
@@ -130,8 +160,8 @@ describe('digging', () => {
     go(60);
     expect(beside.p[1]).toBeCloseTo(before, 1);
   });
-  it('lets feet pass a shovel on the ground, but not a plank', () => {
-    for (const kind of ['shovel', 'plank'] as const) {
+  it('lets feet pass tools, food and tins on the ground, but not a plank', () => {
+    for (const kind of ['shovel', 'potato', 'pie', 'milk', 'ammo', 'plank'] as const) {
       const { sim, a, go } = setup();
       sim.spawnProp(kind, [OPEN[0], 0.05, OPEN[2] - 1.5], kind === 'plank' ? [0.5, 0.5, 0.5, 0.5] : [0, 0, 0, 1]);
       let top = 0;
@@ -139,7 +169,7 @@ describe('digging', () => {
         go(1, { buttons: B.FWD });
         top = Math.max(top, a.move.p[1]);
       }
-      if (kind === 'shovel') expect(top).toBeLessThan(0.03);
+      if (kind !== 'plank') expect(top).toBeLessThan(0.03);
       else expect(top).toBeGreaterThan(0.03);
       sim.dispose();
     }

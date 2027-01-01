@@ -327,6 +327,77 @@ export const SCENARIOS: Scenario[] = [
     },
   },
   {
+    name: 'dig up a stash',
+    mode: 'sandbox',
+    corrections: 9,
+    async play(t) {
+      await approach(t, 'shovel', [-20, 17], [-21.6, 18.6]);
+      await pickUp(t);
+      const dig = (at: [number, number], stand: [number, number]) =>
+        t.run(
+          async ({ at, stand }) => {
+            const { drive, game } = window.__bs;
+            if (!game) throw new Error('no match');
+            await drive.go(game.move.p[2] > 0 ? [[-27, 14], [-27, -14], stand] : [stand], 0.2);
+            drive.aim([at[0], 0, at[1]]);
+            await drive.wait(300);
+            const hint = document.querySelector('.prompt.on')?.textContent ?? '';
+            const n = game.world.props.size;
+            return { hint, n };
+          },
+          { at, stand },
+        );
+      const before = await dig([-21, -25], [-21, -23.7]);
+      t.check('the hint says that something is buried', before.hint.includes('buried here'), before);
+      await t.shot('potato-bed');
+      await t.run(async () => {
+        const { drive } = window.__bs;
+        await drive.go([[-19, -20]]);
+        drive.aim([-22.5, 0, -25]);
+        await drive.wait(300);
+      }, null);
+      await t.shot('potato-beds');
+      await dig([-21, -25], [-21, -23.7]);
+      const open = () =>
+        t.run(async () => {
+          const { drive, game } = window.__bs;
+          drive.hold(drive.B.RELOAD);
+          await drive.until(() => game!.world.holes.some(h => h.d >= 1), 8000, 'a full hole');
+          drive.hold(0);
+          await drive.wait(600);
+          return game!.world.props.size;
+        }, null);
+      const after = await open();
+      t.check('three potatoes come up', after === before.n + 3, { before: before.n, after });
+      await t.shot('potatoes-in-the-hole');
+      const kind = await t.run(async () => {
+        const { drive, game, ctl } = window.__bs;
+        ctl.yaw += Math.PI;
+        await drive.press(drive.B.USE); // drops the shovel behind us
+        await drive.wait(400);
+        await drive.go([[-21, -24.4]], 0.25);
+        drive.aim(drive.prop(drive.nearest('potato', [-21, -25]))!);
+        await drive.wait(200);
+        await drive.press(drive.B.USE);
+        await drive.until(() => game!.held !== null, 1500, 'something in the hands');
+        return game!.held;
+      }, null);
+      t.check('and can be picked up', kind === 'potato', kind);
+      await t.run(() => window.__bs.drive.wait(500), null);
+      await t.shot('potato-in-hand');
+      await t.run(async () => {
+        const { drive } = window.__bs;
+        await drive.go([
+          [-5, -24],
+          [0.5, -24],
+        ]);
+        drive.aim([5, 0.2, -26.4]);
+        await drive.wait(300);
+      }, null);
+      await t.shot('stake');
+    },
+  },
+  {
     name: 'kick',
     mode: 'sandbox',
     corrections: 9,

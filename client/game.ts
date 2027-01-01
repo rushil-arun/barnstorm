@@ -15,7 +15,7 @@ import {
   wrapAngle,
 } from '../shared/math.ts';
 import { DT, HEAD_R, INTERP_TICKS, PLAYER_R, ROUND_SECONDS, TICK_RATE } from '../shared/constants.ts';
-import { nextScoop } from '../shared/dig.ts';
+import { buried, nextScoop, stashAt } from '../shared/dig.ts';
 import { World, makeBox, rayCapsule, raySphere } from '../shared/world.ts';
 import { MAT_PEN, type GameMap, type Mat } from '../shared/map.ts';
 import { B, type Input, type MoveState, type StepFx, cloneMove, eyePos, newMove, zipNear } from '../shared/movement.ts';
@@ -60,6 +60,7 @@ const LABEL: Record<PropKind, string> = {
   chair: 'chair',
   plank: 'plank',
   apple: 'apple',
+  potato: 'potato',
   milk: 'milk',
   pie: 'pie',
   ammo: 'ammo tin',
@@ -823,10 +824,13 @@ export class Game {
     let prompt: string | null = null;
     if (this.alive) {
       if (this.held)
-        prompt = null; // the carry panel lists these controls
+        // the carry panel lists the other controls
+        prompt = this.held === 'shovel' && !this.using && this.digsStash() ? 'R  Dig up what is buried here' : null;
       else if (this.move.zip >= 0) prompt = 'SPACE  Let go';
       else if (zip) prompt = 'E  Ride zip line';
       else if (aim !== null) prompt = `E  Pick up ${LABEL[this.props.get(aim)!.state.kind]}`;
+      else if (this.overStash(this.move.p[0], this.move.p[2], 1.3))
+        prompt = 'Something is buried here. You need a shovel';
     }
     const w = WEAPONS[SLOTS[this.arms.slot]],
       left = this.phase === 'live' ? clamp((this.endsTick - this.serverTick) / TICK_RATE, 0, ROUND_SECONDS) : 0,
@@ -868,6 +872,14 @@ export class Game {
       spectating,
     });
     this.ui.scoreboard(this.ctl.tab, [...this.roster.values()], this.score, this.team);
+  }
+  private overStash(x: number, z: number, r?: number) {
+    const s = stashAt(this.map.stashes, x, z, r);
+    return !!s && buried(this.world.holes, s);
+  }
+  private digsStash() {
+    const s = nextScoop(this.world, this.move, this.ctl.yaw, this.ctl.pitch);
+    return !!s && this.overStash(s.hole.x, s.hole.z);
   }
   private canUse(kind: PropKind) {
     if (propDef(kind).use?.dig) return !!nextScoop(this.world, this.move, this.ctl.yaw, this.ctl.pitch);
