@@ -13,7 +13,7 @@ import {
   viewDir,
   wrapAngle,
 } from '../shared/math.ts';
-import { DT } from '../shared/constants.ts';
+import { DT, MAX_HP } from '../shared/constants.ts';
 import { World } from '../shared/world.ts';
 import type { BotLevel } from '../shared/protocol.ts';
 import { B, type Input, eyePos } from '../shared/movement.ts';
@@ -21,7 +21,7 @@ import { SLOTS, WEAPONS } from '../shared/combat.ts';
 import { propDef } from '../shared/props.ts';
 import { BARN, HOUSE, SHED, SILO } from '../shared/map.ts';
 import { MAP } from './structure.ts';
-import type { Player, Sim } from './sim.ts';
+import type { Player, Prop, Sim } from './sim.ts';
 
 // ---- waypoint graph: hand-placed nodes, edges validated once against the intact map
 const hx0 = HOUSE.x - HOUSE.w / 2,
@@ -195,6 +195,8 @@ export function route(from: number, to: number, jitter: () => number): number[] 
   while (r[0] !== from) r.unshift(P[r[0]]);
   return r;
 }
+const HUNGRY = 60, // hit points below which a bot looks for food once the shooting stops
+  FORAGE = 30; // metres it goes for it
 const SIGHT = 28; // metres at which a quiet enemy is noticed
 /** What separates the tiers. Angles in radians, times in seconds. */
 interface Skill {
@@ -242,6 +244,9 @@ export class Bot {
   private hold = 0; // seconds left watching from the current spot
   private flee = 0; // seconds left falling back to cover
   private fled = false; // one retreat per fight
+  private food: Prop | null = null; // on the way to eat this
+  private foodT = 0; // seconds left before giving up on it, or until the next look around
+  private refused = new Set<number>(); // food that could not be reached
   private rand: () => number;
   constructor(rand: () => number, level: BotLevel) {
     this.rand = rand;
@@ -270,6 +275,9 @@ export class Bot {
     this.hold = this.rand() * 2;
     this.flee = 0;
     this.fled = false;
+    this.food = null;
+    this.foodT = 0;
+    this.refused.clear();
   }
   private sees(sim: Sim, me: Player, o: Player): boolean {
     const e = eyePos(me.move);
@@ -299,6 +307,49 @@ export class Bot {
         const path = route(order[0][1], i, this.rand);
         if (path.length) return path;
       }
+    }
+    return null;
+  }
+  /** The waypoint to start from: the nearest one in a straight line without a wall. */
+  private startNode(sim: Sim, p: V3): number {
+    const g = navGraph(),
+      near = g.n
+        .map((n, i) => [dist(n, p) + Math.abs(n[1] - p[1]) * 6, i])
+        .sort((x, y) => x[0] - y[0])
+        .slice(0, 5)
+        .map(x => x[1]),
+      o = add(p, [0, 0.9, 0]);
+    return (
+      near.find(i => {
+        const r = sub(add(g.n[i], [0, 0.9, 0]), o);
+        return !sim.world.raycast(o, norm(r), len(r));
+      }) ?? near[0]
+    );
+  }
+  /** The nearest food that lies in sight of a waypoint, and the way there. */
+  private findFood(sim: Sim, me: Player): { food: Prop; path: number[] } | null {
+    const g = navGraph(),
+      from = me.move.p,
+      list = [...sim.props.values()]
+        .filter(p => propDef(p.kind).use?.heal && !p.holder && !this.refused.has(p.id) && dist(p.p, from) < FORAGE)
+        .sort((a, b) => dist(a.p, from) - dist(b.p, from));
+    for (const food of list) {
+      let to = -1,
+        best = 4;
+      g.n.forEach((n, i) => {
+        const up = food.p[1] - n[1],
+          d = Math.hypot(food.p[0] - n[0], food.p[2] - n[2]);
+        if (d > best || up < -1.1 || up > 1.5) return;
+        const eye = add(n, [0, 1.5, 0]),
+          r = sub(food.p, eye),
+          h = sim.world.raycast(eye, norm(r), len(r));
+        if (h && h.prop !== food.id) return;
+        best = d;
+        to = i;
+      });
+      const path = to < 0 ? [] : route(this.startNode(sim, from), to, this.rand);
+      if (path.length) return { food, path };
+      this.refused.add(food.id);
     }
     return null;
   }
@@ -412,7 +463,39 @@ export class Bot {
         this.flee = 3;
       }
     }
-    if (t && vis && D < 32 && this.flee <= 0) {
+    // ---- hurt, and nobody about: fetch something to eat
+    this.foodT -= DT;
+    const safe = !vis && this.lastSeenAge > 3 && this.flee <= 0;
+    if (this.food && (!safe || me.held || this.food.holder || !sim.props.has(this.food.id) || this.foodT < 0)) {
+      if (this.foodT < 0) this.refused.add(this.food.id);
+      this.food = null;
+      this.path = [];
+      this.foodT = 1;
+    }
+    if (safe && !me.held && !this.food && me.hp < HUNGRY && this.foodT < 0) {
+      const f = this.findFood(sim, me);
+      this.foodT = f ? 20 : 3;
+      if (f) {
+        this.food = f.food;
+        this.path = f.path;
+        this.hold = 0;
+      }
+    }
+    const eats = safe && !!me.held && !!propDef(me.held.kind).use?.heal && me.hp < MAX_HP;
+    if (eats) {
+      this.carry = 1;
+      if (!me.usedAt) press(B.RELOAD);
+    } else if (this.food && !this.path.length) {
+      const r = sub(this.food.p, e),
+        far = Math.hypot(r[0], r[2]);
+      goalYaw = Math.atan2(-r[0], -r[2]);
+      goalPitch = Math.atan2(r[1], far);
+      if (far > 1) moveYaw = goalYaw;
+      if (sim.aimedProp(me) === this.food) {
+        press(B.USE);
+        this.carry = 6;
+      }
+    } else if (t && vis && D < 32 && this.flee <= 0) {
       if ((this.strafeT -= DT) <= 0) {
         this.strafeT = 0.45 + this.rand() * 0.9;
         this.strafe = this.rand() < 0.18 ? 0 : -this.strafe || 1;
@@ -433,22 +516,7 @@ export class Bot {
         this.scan += DT;
         goalYaw = this.yaw + Math.sin(this.scan * 0.9) * 0.35;
       } else if (!this.path.length) {
-        const g = navGraph(),
-          near = g.n
-            .map((n, i) => [dist(n, m.p) + Math.abs(n[1] - m.p[1]) * 6, i])
-            .sort((x, y) => x[0] - y[0])
-            .slice(0, 5)
-            .map(x => x[1]);
-        let s = near[0];
-        for (const i of near) {
-          const to = add(g.n[i], [0, 0.9, 0]),
-            o: V3 = [m.p[0], m.p[1] + 0.9, m.p[2]],
-            r = sub(to, o);
-          if (!sim.world.raycast(o, norm(r), len(r))) {
-            s = i;
-            break;
-          }
-        }
+        const g = navGraph();
         const enemies = [...sim.players.values()].filter(o => o.team !== me.team && o.alive);
         let goal: V3;
         if (this.lastSeen && this.lastSeenAge < 8) goal = this.lastSeen;
@@ -462,7 +530,7 @@ export class Bot {
               : k,
           0,
         );
-        this.path = route(s, to, this.rand);
+        this.path = route(this.startNode(sim, m.p), to, this.rand);
         if (this.path.length > 1 && dist(g.n[this.path[0]], m.p) < 1) this.path.shift();
         if (this.lastSeenAge < 8 && this.path.length <= 1) this.lastSeenAge = 99;
       }
@@ -526,7 +594,7 @@ export class Bot {
     }
     this.rest -= DT;
     // ---- improvised weapons: grab something handy and hurl it
-    if (!me.held && this.carryCd < 0 && !(t && vis && D < 7)) {
+    if (!me.held && !this.food && this.carryCd < 0 && !(t && vis && D < 7)) {
       const p = sim.aimedProp(me);
       if (p && propDef(p.kind).mass > 8 && propDef(p.kind).mass < 33 && p.kind !== 'bomb' && !p.fixed) {
         press(B.USE);
