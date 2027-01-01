@@ -52,6 +52,7 @@ const PROP_NAMES: Record<string, string> = {
   chair: 'Chair',
   plank: 'Plank',
   apple: 'Apple',
+  potato: 'Potato',
   milk: 'Milk',
   pie: 'Apple pie',
   ammo: 'Ammo tin',

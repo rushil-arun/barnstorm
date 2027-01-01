@@ -46,6 +46,7 @@ export const PROPS = {
   pie: d(0.32, 0.09, 0.32, 1.5, 15, 'paper', 16, { shape: 'cyl', use: { seconds: 3, heal: 60 } }),
   ammo: d(0.3, 0.2, 0.17, 6, 300, 'metal', 15, { use: { seconds: 1.5, ammo: true } }),
   shovel: d(0.2, 0.08, 1.1, 3, 200, 'metal', 14, { use: { seconds: 0.9, dig: true } }),
+  potato: d(0.12, 0.08, 0.085, 0.5, 10, 'paper', 20, { use: { seconds: 1.4, heal: 15 } }),
   bomb: d(0.42, 0.3, 0.3, 10, 1e9, 'metal', 9, { blast: { r: 9, dmg: 170 }, fuse: 5 }),
   grenade: d(0.09, 0.36, 0.09, 1, 1e9, 'metal', 17, {
     shape: 'cyl',
@@ -56,6 +57,9 @@ export const PROPS = {
 } satisfies Record<string, PropDef>;
 export type PropKind = keyof typeof PROPS;
 export const PROP_KINDS = Object.keys(PROPS) as PropKind[];
-/** A long flat tool. Feet pass it: standing on one would shake them, because it slides and tips under every step. */
-export const underfoot = (h: readonly number[]) => h[1] <= 0.045 && h[2] >= 0.4;
+/**
+ * Tools, food and tins on the ground. Feet pass them: standing on one would shake them, because it slides and tips under
+ * every step. By size, because that is all the collision world knows; live grenades are taller and still bounce off legs.
+ */
+export const underfoot = (h: readonly number[]) => h[1] < 0.14 && h[0] * h[1] * h[2] < 0.0025;
 export const propDef = (k: PropKind): PropDef => PROPS[k];

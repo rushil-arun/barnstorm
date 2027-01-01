@@ -84,6 +84,11 @@ export interface Spawn {
   p: V3;
   yaw: number;
 }
+export interface Stash {
+  x: number;
+  z: number;
+  kinds: readonly PropKind[];
+}
 export interface GameMap {
   pieces: Piece[];
   zips: Zip[];
@@ -92,6 +97,8 @@ export interface GameMap {
   spawns: [Spawn[], Spawn[]];
   car: { p: V3; yaw: number };
   lamps: V3[];
+  /** Buried things. They come up when the hole above them is as deep as it gets. */
+  stashes: Stash[];
 }
 interface Opening {
   a: number;
@@ -619,6 +626,13 @@ export function buildMap(): GameMap {
     climbs,
     props,
     lamps,
+    // Potatoes on each team's half; ammo with a bomb in between and in the east field.
+    stashes: [
+      ...[-24, -21, 21, 24].map(x => ({ x, z: Math.sign(x) * 25, kinds: ['potato', 'potato', 'potato'] as const })),
+      { x: -8, z: 23, kinds: ['ammo', 'bomb'] },
+      { x: 4, z: -26, kinds: ['ammo', 'bomb'] },
+      { x: 47.5, z: 12.5, kinds: ['ammo', 'bomb'] },
+    ],
     zips: [
       {
         id: 0,

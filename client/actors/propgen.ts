@@ -89,6 +89,7 @@ export function buildProp(kind: PropKind, A: Assets): THREE.Group {
   else if (kind === 'chair') inner = chair(A);
   else if (kind === 'plank') inner = plank(A, h);
   else if (kind === 'apple') inner = apple();
+  else if (kind === 'potato') inner = potato();
   else if (kind === 'milk') inner = milk();
   else if (kind === 'pie') inner = pie();
   else if (kind === 'ammo') inner = ammoTin(h);
@@ -374,6 +375,44 @@ function tint(g: THREE.BufferGeometry, at: (x: number, y: number, z: number) => 
   for (let i = 0; i < p.count; i++) at(p.getX(i), p.getY(i), p.getZ(i)).toArray(c, i * 3);
   g.setAttribute('color', new THREE.BufferAttribute(c, 3));
   return g;
+}
+function potato() {
+  const g = new THREE.SphereGeometry(0.05, 28, 20),
+    p = g.attributes.position,
+    eyes = Array.from({ length: 7 }, (_, i) => new THREE.Vector3(Math.sin(i * 2.4), Math.cos(i * 1.7), Math.cos(i * 2.4)).setLength(0.05)), // prettier-ignore
+    v = new THREE.Vector3(),
+    near = (x: number, y: number, z: number) => Math.min(...eyes.map(e => e.distanceTo(v.set(x, y, z))));
+  const at: number[] = [];
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      y = p.getY(i),
+      z = p.getZ(i),
+      e = near(x, y, z);
+    at.push(e);
+    const k = 1 + 0.07 * Math.sin(x * 60 + 1) + 0.05 * Math.sin(y * 70 + z * 40) - 0.09 * Math.exp(-((e / 0.007) ** 2));
+    const blunt = 1 + 14 * x * x * (1 + 6 * x); // a potato is round at its ends, and thicker at one
+    p.setXYZ(i, x * k * 1.35, y * k * blunt, z * k * blunt);
+  }
+  g.computeVertexNormals();
+  const R = rng(9),
+    c = new Float32Array(p.count * 3),
+    skin = new THREE.Color('#7d5a35'),
+    soil = new THREE.Color('#33210f');
+  for (let i = 0; i < p.count; i++)
+    skin
+      .clone()
+      .lerp(
+        soil,
+        Math.min(
+          1,
+          0.28 * R() +
+            0.3 * Math.max(0, Math.sin(p.getX(i) * 90) * Math.cos(p.getZ(i) * 80)) +
+            0.75 * Math.exp(-((at[i] / 0.009) ** 2)),
+        ),
+      )
+      .toArray(c, i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  return new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }));
 }
 function apple() {
   const R = rng(4),
