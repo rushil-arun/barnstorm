@@ -1,6 +1,6 @@
 import './style.css';
 import { parseRecord } from '../../shared/parse.ts';
-import { AIM_KEY } from '../platform.ts';
+import { MAC } from '../platform.ts';
 import { Timers } from '../timers.ts';
 import type { CreateUI, Quality, Settings, UI, UIHandlers } from '../api.ts';
 import { BOT_LEVELS, type BotLevel, type Mode, type Phase, type RosterEntry } from '../../shared/protocol.ts';
@@ -63,12 +63,11 @@ const PROP_NAMES: Record<string, string> = {
 const CONTROLS: [string, string][] = [
   ['W A S D', 'Move'],
   ['Space', 'Jump'],
-  ['Shift', 'Sprint'],
+  ['Caps Lock', MAC ? 'Sprint, and again to stop' : 'Sprint while held'],
   ['Q', 'Crouch and stand up again, or slide while sprinting'],
   ['C', 'Crouch while held'],
   ['Left click', 'Fire, or throw what you carry'],
-  ['Right click', 'Aim while held'],
-  [AIM_KEY, 'Aim while held, without a mouse'],
+  ['Shift or right click', 'Aim while held'],
   ['R', 'Reload, eat food, open an ammo tin or dig'],
   ['E', 'Pick up, drop, or grab a zip line'],
   ['F', 'Place upright: ladders, bomb'],

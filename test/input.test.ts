@@ -26,27 +26,32 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe('keys', () => {
-  it('aim only while held', async () => {
-    for (const [platform, key] of [
-      ['MacIntel', 'AltLeft'],
-      ['Win32', 'AltLeft'],
-      ['Win32', 'CapsLock'],
-    ]) {
+  it('work only while held', async () => {
+    for (const [platform, key, button] of [
+      ['MacIntel', 'ShiftLeft', B.ADS],
+      ['MacIntel', 'ShiftRight', B.ADS],
+      ['Win32', 'ShiftLeft', B.ADS],
+      ['Win32', 'CapsLock', B.SPRINT],
+    ] as const) {
       const { ctl, down, up } = await controls(platform);
       down(key);
       ctl.sample();
-      expect(ctl.sample() & B.ADS, `${key} held`).toBe(B.ADS);
+      expect(ctl.sample(), `${key} held`).toBe(button);
       up(key);
-      expect(ctl.sample() & B.ADS, `${key} let go`).toBe(0);
+      expect(ctl.sample(), `${key} let go`).toBe(0);
     }
   });
-  it('Caps Lock never leaves the scope open on a Mac, where letting go sends nothing', async () => {
-    const { ctl, down } = await controls('MacIntel'),
-      told = vi.fn();
-    ctl.onMacCaps = told;
-    down('CapsLock');
-    expect(ctl.sample() & B.ADS).toBe(0);
-    expect(told).toHaveBeenCalledOnce();
+  it('Caps Lock on a Mac sprints until it is pressed again, whether or not its light was on', async () => {
+    for (const lit of [false, true]) {
+      const { ctl, down, up } = await controls('MacIntel');
+      // One event per press: the light going on is `keydown`, going off is `keyup`.
+      const [first, second] = lit ? [up, down] : [down, up];
+      first('CapsLock');
+      ctl.sample();
+      expect(ctl.sample(), 'first press').toBe(B.SPRINT);
+      second('CapsLock');
+      expect(ctl.sample(), 'second press').toBe(0);
+    }
   });
   it('Q crouches until it is pressed again', async () => {
     const { ctl, down, up } = await controls('MacIntel');

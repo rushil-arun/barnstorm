@@ -81,6 +81,8 @@ async function open(browser: Browser, url: string, problems: string[]) {
   page.on('console', m => {
     if (m.type() === 'error') problems.push(`console: ${m.text().slice(0, 300)}`);
   });
+  // The game is made for Macs, where Caps Lock works differently. Unit tests cover other computers.
+  await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'MacIntel' }));
   await page.goto(url);
   await page.waitForFunction(() => '__bs' in window, null, { timeout: 90_000 });
   await page.evaluate(() => window.__bs.drive.drawOnDemand());

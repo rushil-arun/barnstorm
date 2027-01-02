@@ -703,7 +703,7 @@ export class Game {
       }
     } else {
       this.acc = 0;
-      this.ctl.crouch = false;
+      this.ctl.crouch = this.ctl.sprint = false;
       this.ctl.sample();
     }
     // Digging leaves the shovel in the hands, unlike everything that is used up.
