@@ -23,12 +23,21 @@ Read the code first: some requests already exist. Skip an issue that has an open
 | Spam or nonsense: advertising, gibberish, nothing about this game | Close it as `not_planned`, without a comment. Never one of Rushil's |
 | Confusing, or missing what you need to reproduce it | One friendly comment asking the specific question. Add `needs-info` and leave it open |
 | Wrong, already there, or a bad idea for the game | One comment: what you found, with evidence, and what you would do instead. Add `needs-rushil` (`needs-info` if someone else opened it). No code |
-| Open-ended ("more maps", "more loot"), or too large for one PR | Add `meta`. Build one small piece that is fun by itself, PR with `Part of #N` (never `Fixes`), leave it open |
+| Open-ended ("more maps", "more loot"), or too large for one PR | Add `meta`. Build one piece that is fun by itself, PR with `Part of #N` (never `Fixes`), leave it open |
 
 - Badly written is not spam. If there might be a real problem in it, ask instead of closing.
 - When the answer to a `needs-info` question arrives, remove the label and sort the issue again.
 - At most **five** PRs a day for other people's issues, so that a flood of them cannot rewrite the game overnight. Rushil's come first.
-- Bugs first, then clear requests, oldest first. Then at most **two** `meta` pieces a day in total, taking turns between those issues.
+- Bugs first, then clear requests, oldest first. Then `meta` pieces, taking turns between those issues. How many depends on the other work, counted at the start of the run as open issues without the label `meta`, `idea`, `needs-rushil` or `needs-info`:
+
+  | Other open issues | `meta` pieces a day, at most |
+  |---|---|
+  | 0 to 2 | 4 |
+  | 3 to 5 | 2 |
+  | 6 or more | 1 |
+
+- The number is a ceiling, not a target: one thing players will talk about, such as a car to drive, beats four small ones. A big one may take the whole run. If it will not be finished and proven today, merge nothing half-done: keep the patch in the project's files for the next run, and say in the issue how far you got and what was hard.
+- One of those pieces a day may be **your own idea**, only while the table allows four. Look for what the game lacks by the goal at the top of `CLAUDE.md`, and check that no issue, open or closed, covers it. Open an issue for it first, labelled `idea`, that says what players will do with it and why it is worth leaving a fight for; then build it with `Fixes #N` under all the rules below. An idea you cannot build that day stays open for a later run and counts as a `meta` piece, not as other work. Keep at most three such issues open. It is posted from Rushil's account but it is not his request, so it never unlocks an exception in section 4. Once he closes one or says no, it is settled.
 - One issue with two asks may be both a fix and a comment. Treat each ask by its own row.
 - Unsure between building and asking: comment. Unsure whether it is finished: leave the PR open and say why.
 - Choose `meta` pieces by what the game is for (top of `CLAUDE.md`). Prefer something to use, drive, ride, dig, find or eat over another gun, and give players a reason to do it during a match: a way to heal, move, hide or get an advantage. It should behave like the real object. When the map grows, fill the new ground with such things.
@@ -60,4 +69,4 @@ Follow `merge-and-deploy`; both CI jobs, `check` and `playtest`, must be green. 
 After the last merge, run the playtest once more on `main`. If it fails, revert the PR that caused it (a revert PR, merged the same way) and reopen its issue.
 
 ## 5. Report
-One short message: merged, commented, closed as spam (with links, so he can reopen), left for Rushil, and which of these came from other people. Skip the message's sections that are empty. If there was nothing to do, say so in one line.
+One short message: merged, your own ideas (marked as yours), commented, closed as spam (with links, so he can reopen), left for Rushil, and which of these came from other people. Skip the message's sections that are empty. If there was nothing to do, say so in one line.
