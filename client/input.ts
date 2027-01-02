@@ -17,14 +17,13 @@ const KEYS: Record<string, number> = {
   Space: B.JUMP,
   KeyC: B.CROUCH,
   ControlLeft: B.CROUCH,
-  ShiftLeft: B.SPRINT,
-  ShiftRight: B.SPRINT,
+  ShiftLeft: B.ADS,
+  ShiftRight: B.ADS,
   KeyR: B.RELOAD,
   KeyE: B.USE,
   KeyF: B.PLACE,
   KeyV: B.KICK,
-  AltLeft: B.ADS,
-  ...(MAC ? {} : { CapsLock: B.ADS }),
+  ...(MAC ? {} : { CapsLock: B.SPRINT }),
 };
 /** The weapon slot that a number key selects, or -1. */
 const slotOf = (code: string) => (code.startsWith('Digit') && +code[5] <= SLOTS.length ? +code[5] - 1 : -1);
@@ -39,10 +38,10 @@ export class Controls {
   dy = 0;
   settings: Settings;
   onLock: (on: boolean) => void = () => {};
-  /** Caps Lock was pressed on a Mac, where it cannot aim. */
-  onMacCaps: () => void = () => {};
   /** Q stays on until it is pressed again. */
   crouch = false;
+  /** Caps Lock on a Mac sprints until it is pressed again, because a Mac never says when it is let go. */
+  sprint = false;
   private held = new Set<string>();
   private mouse = 0;
   private tapped = 0;
@@ -59,7 +58,7 @@ export class Controls {
       if (e.code === 'Escape' && this.free) return this.release(); // with a real lock, the browser handles Esc
       if (e.code === 'Tab') this.tab = true;
       if (slotOf(e.code) >= 0) this.slot = slotOf(e.code);
-      if (MAC && e.code === 'CapsLock') this.onMacCaps();
+      if (MAC && e.code === 'CapsLock') this.sprint = !this.sprint;
       if (!e.repeat && e.code === 'KeyQ') this.crouch = !this.crouch;
       if (KEYS[e.code] || e.code === 'Tab') e.preventDefault();
       if (!e.repeat && KEYS[e.code]) {
@@ -69,7 +68,8 @@ export class Controls {
     });
     addEventListener('keyup', e => {
       this.held.delete(e.code);
-      if (this.active && e.code === 'AltLeft') e.preventDefault(); // on Windows this would open the browser's menu
+      // A Mac sends one event per press: `keydown` when the light goes on and `keyup` when it goes off.
+      if (this.active && MAC && e.code === 'CapsLock') this.sprint = !this.sprint;
       if (e.code === 'Tab') this.tab = false;
     });
     addEventListener('mousedown', e => {
@@ -88,10 +88,11 @@ export class Controls {
       'wheel',
       e => {
         if (!this.active) return;
-        const t = performance.now();
-        if (t - this.lastWheel < 90 || Math.abs(e.deltaY) < 3) return;
+        const t = performance.now(),
+          d = e.deltaY || (e.shiftKey ? e.deltaX : 0); // Shift aims, and it makes a wheel scroll sideways
+        if (t - this.lastWheel < 90 || Math.abs(d) < 3) return;
         this.lastWheel = t;
-        this.slot = (this.slot + (e.deltaY > 0 ? 1 : SLOTS.length - 1)) % SLOTS.length;
+        this.slot = (this.slot + (d > 0 ? 1 : SLOTS.length - 1)) % SLOTS.length;
       },
       { passive: true },
     );
@@ -163,14 +164,14 @@ export class Controls {
   }
   clear() {
     this.held.clear();
-    this.crouch = false;
+    this.crouch = this.sprint = false;
     this.mouse = 0;
     this.tapped = 0;
     this.tab = false;
   }
   /** Buttons for one tick. A tap shorter than a tick still registers. */
   sample() {
-    let b = this.mouse | this.tapped | (this.crouch ? B.CROUCH : 0);
+    let b = this.mouse | this.tapped | (this.crouch ? B.CROUCH : 0) | (this.sprint ? B.SPRINT : 0);
     for (const k of this.held) b |= KEYS[k];
     this.tapped = 0;
     return b;

@@ -111,13 +111,40 @@ export const SCENARIOS: Scenario[] = [
       await t.key('KeyQ', 60);
       const tall = await reaches(1.8, 0);
       t.check('Q again stands up', tall.ok, tall);
-      const key = t.key('AltLeft', 6000);
+      const key = t.key('ShiftLeft', 15_000);
       const aiming = await reaches(1.8, 1);
       await t.shot('scope');
       await key;
-      t.check('Left Alt or Option opens the scope while held', aiming.ok, aiming);
+      t.check('Shift opens the scope while held', aiming.ok, aiming);
       const hip = await reaches(1.8, 0);
       t.check('letting go closes it', hip.ok, hip);
+      // Made by hand, because a Mac sends half of what Playwright would: one event per press of Caps Lock.
+      const caps = (type: 'keydown' | 'keyup') =>
+        t.run(type => void dispatchEvent(new KeyboardEvent(type, { code: 'CapsLock' })), type);
+      // Back and forth, so that there is room to run.
+      const topSpeed = async (code: string) => {
+        const walk = t.key(code, 1500);
+        const top = await t.run(async () => {
+          const { drive, game } = window.__bs;
+          let top = 0;
+          for (let i = 0; i < 28; i++) {
+            await drive.wait(50);
+            top = Math.max(top, Math.hypot(game!.move.v[0], game!.move.v[2]));
+          }
+          return top;
+        }, null);
+        await walk;
+        return top;
+      };
+      const turn = () => t.run(() => void (window.__bs.ctl.yaw += Math.PI), null);
+      await turn();
+      await caps('keydown');
+      const fast = await topSpeed('KeyW');
+      t.check('Caps Lock on a Mac sprints', fast > 6.5, fast);
+      await turn();
+      await caps('keyup');
+      const slow = await topSpeed('KeyW');
+      t.check('Caps Lock again goes back to walking', slow > 2 && slow < 6, slow);
       await t.key('Digit2', 60);
       await t.run(() => window.__bs.drive.wait(700), null);
       const slot = await t.run(() => window.__bs.game!.arms.slot, null);
